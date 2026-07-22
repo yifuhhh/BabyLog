@@ -1,0 +1,19 @@
+build/
+managed_components/
+dependencies.lock
+.DS_Store
+sdkconfig.old
+*.bin
+*.elf
+*.map
+
+# IDE
+.vscode/
+.clangd
+
+# Environment
+.env
+
+# Python
+__pycache__/
+*.pyc

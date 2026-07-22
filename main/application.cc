@@ -1,0 +1,122 @@
+#include "application.h"
+
+#include "board.h"
+#include "display.h"
+#include "wake_words/esp_command_recognizer.h"
+
+#include <esp_log.h>
+
+namespace {
+
+constexpr char kTag[] = "Application";
+
+}  // namespace
+
+Application::Application() = default;
+
+Application::~Application() = default;
+
+void Application::Initialize() {
+    auto& board = Board::GetInstance();
+    SetDeviceState(kDeviceStateStarting);
+
+    AudioCodec* codec = board.GetAudioCodec();
+    if (codec == nullptr) {
+        ESP_LOGE(kTag, "Audio codec is null");
+        SetDeviceState(kDeviceStateFatalError);
+        return;
+    }
+
+    audio_service_.Initialize(codec);
+    audio_service_.Start();
+
+    // Offline command recognizer (push-to-talk). The recognizer implements the
+    // WakeWord interface so AudioService's existing feed path drives it.
+    auto recognizer = std::make_unique<EspCommandRecognizer>();
+    recognizer->OnWakeWordDetected([](const std::string& command) {
+        Application::GetInstance().OnCommandDetected(command);
+    });
+    audio_service_.SetWakeWord(std::move(recognizer));
+
+    Display* display = board.GetDisplay();
+    if (display != nullptr) {
+        display->UpdateStatusBar(true);
+    }
+
+    SetDeviceState(kDeviceStateIdle);
+    board.EnterNormalFlow();
+}
+
+void Application::Run() {
+    while (true) {
+        vTaskDelay(portMAX_DELAY);
+    }
+}
+
+bool Application::SetDeviceState(DeviceState state) {
+    const DeviceState old_state = state_.exchange(state, std::memory_order_acq_rel);
+    ESP_LOGI(kTag, "State %d -> %d", old_state, state);
+    return true;
+}
+
+void Application::Schedule(std::function<void()>&& callback) {
+    if (callback) {
+        callback();
+    }
+}
+
+void Application::PlaySound(const std::string_view& sound) {
+    audio_service_.PlaySound(sound);
+}
+
+void Application::PlaySound(const std::string_view& sound, int duration_ms) {
+    audio_service_.PlaySound(sound, duration_ms);
+}
+
+void Application::MuteSound() {
+    audio_service_.MuteOutput();
+}
+
+void Application::StopSound() {
+    audio_service_.ResetDecoder();
+}
+
+bool Application::CanEnterSleepMode() const {
+    return false;
+}
+
+void Application::StartListening() {
+    if (listening_.exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+    ESP_LOGI(kTag, "Start listening (push-to-talk)");
+    audio_service_.EnableWakeWordDetection(true);
+}
+
+void Application::StopListening() {
+    if (!listening_.exchange(false, std::memory_order_acq_rel)) {
+        return;
+    }
+    ESP_LOGI(kTag, "Stop listening (push-to-talk)");
+    audio_service_.EnableWakeWordDetection(false);
+}
+
+void Application::OnCommandDetected(const std::string& command) {
+    if (command.empty()) {
+        ESP_LOGI(kTag, "Command recognition timed out");
+        StopListening();
+        return;
+    }
+
+    ESP_LOGI(kTag, "Command detected: '%s'", command.c_str());
+    Display* display = Board::GetInstance().GetDisplay();
+    if (display != nullptr) {
+        // Route the recognized phrase into the active BabyLog page; its
+        // RecognizeIntent() maps keywords to feeding/excreting/sleeping.
+        display->SetChatMessage("assistant", command.c_str());
+        display->RequestUrgentRefresh();
+    }
+
+    // One-shot: stop listening after a command is recognized.
+    StopListening();
+}

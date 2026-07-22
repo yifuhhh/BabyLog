@@ -1,0 +1,379 @@
+#include "babylog_page.h"
+
+#include <algorithm>
+#include <cstring>
+#include <esp_log.h>
+#include <esp_timer.h>
+
+#include <lvgl.h>
+
+#include "display.h"
+
+LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
+LV_FONT_DECLARE(SourceHanSansSC_Medium_slim);
+LV_FONT_DECLARE(SourceHanSansSC_Regular_slim);
+
+namespace {
+
+constexpr char kTag[] = "BabyLogPage";
+
+constexpr int kScrollStepPx = 40;
+
+// Chinese keywords for intent recognition
+const char* kFeedingKeywordsCN[] = {"奶", "牛奶", "喂奶", "吃奶", "水", "喝水", "辅食", "米粉", "粥", "食物", "吃饭", "吃"};
+const char* kExcretingKeywordsCN[] = {"尿", "尿布", "大便", "拉屎", "排便", "嘘嘘", "臭臭", "尿尿", "换尿布"};
+const char* kSleepingKeywordsCN[] = {"睡", "睡觉", "午睡", "小睡", "醒了", "醒来", "起床", "打盹", "打瞌睡"};
+
+// English keywords for intent recognition
+const char* kFeedingKeywordsEN[] = {"milk", "feed", "bottle", "water", "food", "eat", "hungry", "formula", "breastfeed", "nurse"};
+const char* kExcretingKeywordsEN[] = {"poop", "pee", "diaper", "wet", "dirty", "stool", "change", "wet diaper", "poopy", "pooped"};
+const char* kSleepingKeywordsEN[] = {"sleep", "nap", "bed", "asleep", "wake", "awake", "sleeping", "snooze", "rest", "doze"};
+
+bool ContainsKeyword(const std::string& text, const char* const* keywords, size_t count) {
+    std::string lower_text = text;
+    std::transform(lower_text.begin(), lower_text.end(), lower_text.begin(), ::tolower);
+    
+    for (size_t i = 0; i < count; ++i) {
+        std::string keyword = keywords[i];
+        std::transform(keyword.begin(), keyword.end(), keyword.begin(), ::tolower);
+        if (lower_text.find(keyword) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+BabyLogPage::BabyLogPage()
+    : feeding_entries_(), excreting_entries_(), sleeping_entries_() {
+}
+
+BabyLogPage::~BabyLogPage() {
+    if (screen_ != nullptr) {
+        lv_obj_delete(screen_);
+        screen_ = nullptr;
+    }
+}
+
+void BabyLogPage::Build() {
+    if (screen_ != nullptr) {
+        return;
+    }
+    
+    screen_ = lv_obj_create(nullptr);
+    lv_obj_set_size(screen_, 400, 300);  // 4.2" e-paper 400x300
+    lv_obj_set_style_bg_color(screen_, lv_color_make(0xFF, 0xFF, 0xFF), 0);
+    lv_obj_set_style_pad_all(screen_, 0, 0);
+    lv_obj_set_style_border_width(screen_, 0, 0);
+    
+    // Create 3 columns
+    int col_width = 400 / 3;  // ~133 pixels each
+    
+    for (int i = 0; i < kNumColumns; ++i) {
+        int x = i * col_width;
+        
+        // Column container
+        column_containers_[i] = lv_obj_create(screen_);
+        lv_obj_set_size(column_containers_[i], col_width, 300);
+        lv_obj_set_pos(column_containers_[i], x, 0);
+        lv_obj_set_style_bg_color(column_containers_[i], lv_color_make(0xFF, 0xFF, 0xFF), 0);
+        lv_obj_set_style_border_width(column_containers_[i], 1, 0);
+        lv_obj_set_style_border_color(column_containers_[i], lv_color_make(0xC0, 0xC0, 0xC0), 0);
+        lv_obj_set_style_pad_all(column_containers_[i], 2, 0);
+        
+        // Column header
+        const char* titles_cn[] = {"喂养", "排泄", "睡眠"};
+        const char* titles_en[] = {"Feeding", "Excreting", "Sleeping"};
+        CreateColumnHeader(column_containers_[i], i, titles_cn[i], titles_en[i]);
+        
+        // Scrollable content area — flex column so entry items auto-stack
+        // vertically and the container scrolls when content overflows.
+        column_scrolls_[i] = lv_obj_create(column_containers_[i]);
+        lv_obj_set_size(column_scrolls_[i], col_width - 6, 260);
+        lv_obj_set_pos(column_scrolls_[i], 0, 30);
+        lv_obj_set_style_bg_color(column_scrolls_[i], lv_color_make(0xFF, 0xFF, 0xFF), 0);
+        lv_obj_set_style_border_width(column_scrolls_[i], 0, 0);
+        lv_obj_set_style_pad_all(column_scrolls_[i], 2, 0);
+        lv_obj_set_style_pad_gap(column_scrolls_[i], 2, 0);
+        lv_obj_set_flex_flow(column_scrolls_[i], LV_FLEX_FLOW_COLUMN);
+    }
+
+    // Highlight the initial active column.
+    SetActiveColumn(active_column_);
+}
+
+void BabyLogPage::CreateColumnHeader(lv_obj_t* parent, int col_index, const char* title_cn, const char* title_en) {
+    uint32_t col_color = GetColumnColor(col_index);
+    
+    // Header background
+    column_headers_[col_index] = lv_obj_create(parent);
+    lv_obj_set_size(column_headers_[col_index], lv_pct(100), 28);
+    lv_obj_set_pos(column_headers_[col_index], 0, 0);
+    lv_obj_set_style_bg_color(column_headers_[col_index], lv_color_make(
+        (col_color >> 16) & 0xFF,
+        (col_color >> 8) & 0xFF,
+        col_color & 0xFF), 0);
+    lv_obj_set_style_border_width(column_headers_[col_index], 0, 0);
+    lv_obj_set_style_radius(column_headers_[col_index], 4, 0);
+    
+    // Chinese title
+    lv_obj_t* label_cn = lv_label_create(column_headers_[col_index]);
+    lv_label_set_text(label_cn, title_cn);
+    lv_obj_set_style_text_font(label_cn, &SourceHanSansSC_Medium_slim, 0);
+    lv_obj_set_style_text_color(label_cn, lv_color_make(0xFF, 0xFF, 0xFF), 0);
+    lv_obj_center(label_cn);
+}
+
+void BabyLogPage::CreateEntryItem(lv_obj_t* parent, const BabyLogEntry& entry, int index) {
+    (void)index;
+
+    lv_obj_t* item = lv_obj_create(parent);
+    lv_obj_set_size(item, lv_pct(100), 22);
+    lv_obj_set_style_bg_color(item, lv_color_make(0xF5, 0xF5, 0xF5), 0);
+    lv_obj_set_style_border_width(item, 0, 0);
+    lv_obj_set_style_radius(item, 3, 0);
+    lv_obj_set_style_pad_all(item, 2, 0);
+    lv_obj_set_style_pad_gap(item, 4, 0);
+    lv_obj_set_flex_flow(item, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(item, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
+
+    // Time label (ASCII, small gray font)
+    lv_obj_t* time_label = lv_label_create(item);
+    lv_label_set_text_fmt(time_label, "[%s]", entry.time.c_str());
+    lv_obj_set_style_text_font(time_label, &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_color(time_label, lv_color_make(0x80, 0x80, 0x80), 0);
+
+    // Content label (Chinese, 16px CJK font)
+    lv_obj_t* content_label = lv_label_create(item);
+    lv_label_set_text(content_label, entry.content.c_str());
+    lv_obj_set_style_text_font(content_label, &SourceHanSansSC_Regular_slim, 0);
+    lv_obj_set_style_text_color(content_label, lv_color_make(0x00, 0x00, 0x00), 0);
+}
+
+void BabyLogPage::OnShow() {
+    ESP_LOGI(kTag, "BabyLog page shown");
+    RenderPage();
+}
+
+void BabyLogPage::OnHide() {
+    ESP_LOGI(kTag, "BabyLog page hidden");
+}
+
+uint32_t BabyLogPage::GetColumnColor(int col_index) {
+    switch (col_index) {
+        case 0: return feeding_color_;    // Green
+        case 1: return excreting_color_;   // Orange
+        case 2: return sleeping_color_;    // Blue
+        default: return 0x808080;
+    }
+}
+
+bool BabyLogPage::HandleEvent(const UiPageEvent& event) {
+    switch (event.type) {
+        case UiPageEventType::Custom:
+            if (event.text != nullptr) {
+                AddEntry(event.text);
+                return true;
+            }
+            return false;
+        case UiPageEventType::NavUp:
+            ScrollActiveColumn(-kScrollStepPx);
+            return true;
+        case UiPageEventType::NavDown:
+            ScrollActiveColumn(+kScrollStepPx);
+            return true;
+        case UiPageEventType::ConfirmClick:
+            SetActiveColumn((active_column_ + 1) % kNumColumns);
+            return true;
+        default:
+            return false;
+    }
+}
+
+void BabyLogPage::OnThemeChanged(Theme* theme) {
+    (void)theme;
+    // Re-render with theme updates if needed
+    RenderPage();
+}
+
+BabyLogEntryType BabyLogPage::AutoSort(const std::string& voice_text) {
+    return RecognizeIntent(voice_text);
+}
+
+BabyLogEntryType BabyLogPage::RecognizeIntent(const std::string& text) {
+    // Check feeding first (most common)
+    if (IsFeeding(text)) {
+        return BabyLogEntryType::Feeding;
+    }
+    
+    // Check excreting
+    if (IsExcreting(text)) {
+        return BabyLogEntryType::Excreting;
+    }
+    
+    // Check sleeping
+    if (IsSleeping(text)) {
+        return BabyLogEntryType::Sleeping;
+    }
+    
+    // Default to feeding if unclear
+    ESP_LOGW(kTag, "Could not categorize: %s, defaulting to Feeding", text.c_str());
+    return BabyLogEntryType::Feeding;
+}
+
+bool BabyLogPage::IsFeeding(const std::string& text) {
+    if (ContainsKeyword(text, kFeedingKeywordsCN, 
+                        sizeof(kFeedingKeywordsCN) / sizeof(kFeedingKeywordsCN[0]))) {
+        return true;
+    }
+    if (ContainsKeyword(text, kFeedingKeywordsEN,
+                        sizeof(kFeedingKeywordsEN) / sizeof(kFeedingKeywordsEN[0]))) {
+        return true;
+    }
+    return false;
+}
+
+bool BabyLogPage::IsExcreting(const std::string& text) {
+    if (ContainsKeyword(text, kExcretingKeywordsCN,
+                        sizeof(kExcretingKeywordsCN) / sizeof(kExcretingKeywordsCN[0]))) {
+        return true;
+    }
+    if (ContainsKeyword(text, kExcretingKeywordsEN,
+                        sizeof(kExcretingKeywordsEN) / sizeof(kExcretingKeywordsEN[0]))) {
+        return true;
+    }
+    return false;
+}
+
+bool BabyLogPage::IsSleeping(const std::string& text) {
+    if (ContainsKeyword(text, kSleepingKeywordsCN,
+                        sizeof(kSleepingKeywordsCN) / sizeof(kSleepingKeywordsCN[0]))) {
+        return true;
+    }
+    if (ContainsKeyword(text, kSleepingKeywordsEN,
+                        sizeof(kSleepingKeywordsEN) / sizeof(kSleepingKeywordsEN[0]))) {
+        return true;
+    }
+    return false;
+}
+
+std::string BabyLogPage::GetCurrentTimeStr() {
+    auto now = std::chrono::system_clock::now();
+    auto time_t_now = std::chrono::system_clock::to_time_t(now);
+    struct tm timeinfo;
+    localtime_r(&time_t_now, &timeinfo);
+    
+    char buf[6];
+    strftime(buf, sizeof(buf), "%H:%M", &timeinfo);
+    return std::string(buf);
+}
+
+void BabyLogPage::AddEntry(const std::string& voice_text) {
+    BabyLogEntryType type = AutoSort(voice_text);
+    std::string time_str = GetCurrentTimeStr();
+    uint64_t timestamp = esp_timer_get_time() / 1000;  // Convert to milliseconds
+    
+    BabyLogEntry entry(type, voice_text, time_str, timestamp);
+    
+    // Add to appropriate vector
+    switch (type) {
+        case BabyLogEntryType::Feeding:
+            feeding_entries_.push_back(entry);
+            if (feeding_entries_.size() > kMaxEntriesPerColumn) {
+                feeding_entries_.erase(feeding_entries_.begin());
+            }
+            break;
+        case BabyLogEntryType::Excreting:
+            excreting_entries_.push_back(entry);
+            if (excreting_entries_.size() > kMaxEntriesPerColumn) {
+                excreting_entries_.erase(excreting_entries_.begin());
+            }
+            break;
+        case BabyLogEntryType::Sleeping:
+            sleeping_entries_.push_back(entry);
+            if (sleeping_entries_.size() > kMaxEntriesPerColumn) {
+                sleeping_entries_.erase(sleeping_entries_.begin());
+            }
+            break;
+    }
+    
+    ESP_LOGI(kTag, "Added entry to column %d: %s", static_cast<int>(type), voice_text.c_str());
+    RenderPage();
+}
+
+const std::vector<BabyLogEntry>& BabyLogPage::GetEntries(BabyLogEntryType type) const {
+    switch (type) {
+        case BabyLogEntryType::Feeding:
+            return feeding_entries_;
+        case BabyLogEntryType::Excreting:
+            return excreting_entries_;
+        case BabyLogEntryType::Sleeping:
+            return sleeping_entries_;
+        default:
+            static std::vector<BabyLogEntry> empty;
+            return empty;
+    }
+}
+
+void BabyLogPage::ClearAllEntries() {
+    feeding_entries_.clear();
+    excreting_entries_.clear();
+    sleeping_entries_.clear();
+    RenderPage();
+}
+
+void BabyLogPage::RenderPage() {
+    if (screen_ == nullptr) {
+        return;
+    }
+    
+    // Clear and rebuild scroll areas
+    for (int i = 0; i < kNumColumns; ++i) {
+        if (column_scrolls_[i] != nullptr) {
+            lv_obj_clean(column_scrolls_[i]);
+        }
+    }
+    
+    // Populate each column (flex column layout handles vertical stacking)
+    const auto& feeding = GetEntries(BabyLogEntryType::Feeding);
+    const auto& excreting = GetEntries(BabyLogEntryType::Excreting);
+    const auto& sleeping = GetEntries(BabyLogEntryType::Sleeping);
+
+    for (size_t j = 0; j < feeding.size(); ++j) {
+        CreateEntryItem(column_scrolls_[0], feeding[j], j);
+    }
+    for (size_t j = 0; j < excreting.size(); ++j) {
+        CreateEntryItem(column_scrolls_[1], excreting[j], j);
+    }
+    for (size_t j = 0; j < sleeping.size(); ++j) {
+        CreateEntryItem(column_scrolls_[2], sleeping[j], j);
+    }
+}
+
+void BabyLogPage::SetActiveColumn(int idx) {
+    if (idx < 0 || idx >= kNumColumns) {
+        return;
+    }
+    active_column_ = idx;
+    for (int i = 0; i < kNumColumns; ++i) {
+        if (column_containers_[i] == nullptr) {
+            continue;
+        }
+        const bool active = (i == idx);
+        lv_obj_set_style_border_width(column_containers_[i], active ? 3 : 1, 0);
+        uint32_t c = GetColumnColor(i);
+        lv_obj_set_style_border_color(column_containers_[i],
+                                      lv_color_make((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF), 0);
+    }
+    ESP_LOGI(kTag, "Active column -> %d", idx);
+}
+
+void BabyLogPage::ScrollActiveColumn(int delta_y) {
+    lv_obj_t* col = column_scrolls_[active_column_];
+    if (col == nullptr) {
+        return;
+    }
+    lv_obj_scroll_by(col, 0, delta_y, LV_ANIM_OFF);
+    ESP_LOGI(kTag, "Scroll col=%d dy=%d", active_column_, delta_y);
+}

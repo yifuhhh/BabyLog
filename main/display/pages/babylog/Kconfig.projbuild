@@ -1,0 +1,34 @@
+menu "BabyLog Configuration"
+
+    config BABYLOG_ENABLED
+        bool "Enable BabyLog Feature"
+        default y
+        help
+            Enable BabyLog baby monitoring notepad feature.
+
+    config BABYLOG_MAX_ENTRIES_PER_COLUMN
+        int "Maximum entries per column"
+        default 10
+        range 5 50
+        help
+            Maximum number of entries to store in each column.
+
+    config BABYLOG_FEEDING_COLOR
+        hex "Feeding column color"
+        default 0x4CAF50
+        help
+            RGB color for feeding column header.
+
+    config BABYLOG_EXCRETING_COLOR
+        hex "Excreting column color"
+        default 0xFF9800
+        help
+            RGB color for excreting column header.
+
+    config BABYLOG_SLEEPING_COLOR
+        hex "Sleeping column color"
+        default 0x2196F3
+        help
+            RGB color for sleeping column header.
+
+endmenu
