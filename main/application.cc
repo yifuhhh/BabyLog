@@ -5,6 +5,7 @@
 #include "wake_words/esp_command_recognizer.h"
 
 #include <esp_log.h>
+#include <esp_pm.h>
 
 namespace {
 
@@ -19,6 +20,20 @@ Application::~Application() = default;
 void Application::Initialize() {
     auto& board = Board::GetInstance();
     SetDeviceState(kDeviceStateStarting);
+
+    // Configure automatic light sleep: CPU drops to 10 MHz when idle and
+    // enters light sleep if no task is ready. This dramatically reduces power
+    // consumption when the e-paper is not being refreshed.
+    esp_pm_config_t pm_config = {};
+    pm_config.max_freq_mhz       = 240;
+    pm_config.min_freq_mhz       = 10;
+    pm_config.light_sleep_enable = true;
+    esp_err_t pm_err = esp_pm_configure(&pm_config);
+    if (pm_err != ESP_OK) {
+        ESP_LOGW(kTag, "esp_pm_configure failed: %s", esp_err_to_name(pm_err));
+    } else {
+        ESP_LOGI(kTag, "Power management enabled (auto light sleep, 10-240 MHz)");
+    }
 
     AudioCodec* codec = board.GetAudioCodec();
     if (codec == nullptr) {
@@ -82,7 +97,7 @@ void Application::StopSound() {
 }
 
 bool Application::CanEnterSleepMode() const {
-    return false;
+    return true;
 }
 
 void Application::StartListening() {

@@ -176,7 +176,7 @@ CustomLcdDisplay::CustomLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_p
 
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
     port_cfg.task_priority   = 2;
-    port_cfg.timer_period_ms = 50;
+    port_cfg.timer_period_ms = 200;  // reduced from 50ms to save power
     lvgl_port_init(&port_cfg);
 
     lvgl_port_lock(0);
@@ -391,94 +391,52 @@ void CustomLcdDisplay::refresh_task_entry(void *arg) {
 
 void CustomLcdDisplay::refresh_task_loop() {
     int partial_since_full = 0;
-    int tiny_diff_streak = 0;
-    size_t tiny_diff_accum_bits = 0;
-    TickType_t tiny_diff_first_tick = 0;
 
-    uint32_t stat_refresh = 0;
-    uint32_t stat_full = 0;
-    uint32_t stat_partial = 0;
-    uint32_t stat_urgent = 0;
-    uint32_t stat_skip_throttle = 0;
-    uint32_t stat_skip_nodiff = 0;
-    uint32_t stat_skip_tiny = 0;
-    uint32_t stat_tiny_forced = 0;
-    TickType_t last_stat_tick = 0;
-
-    const TickType_t kDebounceTicks = pdMS_TO_TICKS(50);
+    const TickType_t kPeriodicTimeout   = pdMS_TO_TICKS(3600000);  // 1 hour
+    const TickType_t kDebounceTicks     = pdMS_TO_TICKS(50);
     const TickType_t kUrgentDebounceTicks = pdMS_TO_TICKS(30);
-    const float kMinDiffBitRatio = 0.001f;  // 0.1%
-    const float kForceFullDiffRatio = 0.30f;  // 30%
-    const int kTinyMaxStreak = 4;
-    const size_t kTinyMaxAccumBits = 64 * 8;
-    const TickType_t kTinyMaxHoldTicks = pdMS_TO_TICKS(1200);
-    const TickType_t kStatPeriodTicks = pdMS_TO_TICKS(3000);
-
-    auto maybe_log_stats = [&](TickType_t now_tick) {
-        if (last_stat_tick == 0) {
-            last_stat_tick = now_tick;
-            return;
-        }
-        if ((now_tick - last_stat_tick) >= kStatPeriodTicks) {
-            ESP_LOGI(TAG,
-                     "[REFRESH] Stat 3s: refresh=%u (full=%u, partial=%u, urgent=%u), "
-                     "skip(throttle=%u, nodiff=%u, tiny=%u, tiny_forced=%u)",
-                     (unsigned)stat_refresh, (unsigned)stat_full, (unsigned)stat_partial,
-                     (unsigned)stat_urgent, (unsigned)stat_skip_throttle,
-                     (unsigned)stat_skip_nodiff, (unsigned)stat_skip_tiny,
-                     (unsigned)stat_tiny_forced);
-            last_stat_tick = now_tick;
-        }
-    };
+    const float kForceFullDiffRatio    = 0.30f;
 
     while (true) {
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50));
-
-        TickType_t now = xTaskGetTickCount();
+        // Block until notified (button / voice / LVGL render) or 1-hour periodic timeout.
+        uint32_t notified = ulTaskNotifyTake(pdTRUE, kPeriodicTimeout);
+        bool periodic = (notified == 0);  // timeout → periodic full refresh
 
         bool urgent = false;
         bool force_full = false;
         Rect r = {0, 0, 0, 0};
 
         xSemaphoreTake(dirty_mutex, portMAX_DELAY);
-        if (urgent_refresh) {
-            urgent = true;
-            urgent_refresh = false;
-        }
-        if (force_full_refresh_) {
-            force_full = true;
-            force_full_refresh_ = false;
-        }
+        if (urgent_refresh)  { urgent = true;  urgent_refresh = false; }
+        if (force_full_refresh_) { force_full = true; force_full_refresh_ = false; }
         if (pending && rect_area(dirty) > 0) {
             r = dirty;
             dirty = {0, 0, 0, 0};
             pending = false;
-            ESP_LOGI(TAG, "[REFRESH] Got dirty rect: x=%d, y=%d, w=%d, h=%d, area=%d",
-                     r.x, r.y, r.w, r.h, rect_area(r));
         }
-        if (urgent || rect_area(r) > 0) {
+        if (urgent || periodic || rect_area(r) > 0) {
             refresh_in_progress = true;
         }
         UpdateDisplayBusyLocked();
-        (void)CheckRefreshIdleLocked();
         xSemaphoreGive(dirty_mutex);
 
-        // 周期性采样：按 last_sample_tick 计时，非刷新结束时间
-        TickType_t min_ticks = pdMS_TO_TICKS(sample_interval_ms);
-        if (!urgent) {
-            TickType_t elapsed = (last_sample_tick == 0) ? min_ticks : (now - last_sample_tick);
-            if (elapsed < min_ticks) {
-                stat_skip_throttle++;
-                maybe_log_stats(now);
-                // Avoid spinning when notifications arrive too frequently.
-                TickType_t wait_ticks = min_ticks - elapsed;
-                vTaskDelay(wait_ticks > 0 ? wait_ticks : 1);
-                continue;
-            }
+        // Nothing to do (notified but no dirty region and not urgent/periodic)
+        if (!urgent && !periodic && rect_area(r) == 0) {
+            xSemaphoreTake(dirty_mutex, portMAX_DELAY);
+            refresh_in_progress = false;
+            UpdateDisplayBusyLocked();
+            xSemaphoreGive(dirty_mutex);
+            continue;
         }
 
-        // debounce merge
-        TickType_t debounce_ticks = urgent ? kUrgentDebounceTicks : kDebounceTicks;
+        // Periodic 1-hour refresh: always force full
+        if (periodic) {
+            force_full = true;
+            ESP_LOGI(TAG, "[REFRESH] Periodic 1-hour full refresh");
+        }
+
+        // Debounce: wait briefly to coalesce adjacent dirty regions
+        TickType_t debounce_ticks = (urgent || periodic) ? kUrgentDebounceTicks : kDebounceTicks;
         TickType_t t0 = xTaskGetTickCount();
         while (debounce_ticks > 0 && (xTaskGetTickCount() - t0) < debounce_ticks) {
             ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5));
@@ -487,126 +445,56 @@ void CustomLcdDisplay::refresh_task_loop() {
                 r = rect_union(r, dirty);
                 dirty = {0, 0, 0, 0};
                 pending = false;
-                ESP_LOGI(TAG, "[REFRESH] Debounce merged dirty: x=%d, y=%d, w=%d, h=%d, area=%d",
-                         r.x, r.y, r.w, r.h, rect_area(r));
             }
             xSemaphoreGive(dirty_mutex);
         }
 
-        // Take full-frame snapshot into tx_buf under mutex (avoid tearing)
+        // Take full-frame snapshot into tx_buf under mutex
         xSemaphoreTake(dirty_mutex, portMAX_DELAY);
         memcpy(tx_buf, buffer, lcd_spi_data.buffer_len);
         xSemaphoreGive(dirty_mutex);
-        last_sample_tick = xTaskGetTickCount();
 
-        // 统一差异分析：仅统计差异比例
+        // Diff analysis
         FrameDiffResult result = analyze_frame_diff(prev_buffer, tx_buf, Width, Height);
 
-        // 快速退出：没有任何变化
+        // Skip if nothing changed (unless forced)
         if (result.diff_bits == 0 && !force_full) {
-            tiny_diff_streak = 0;
-            tiny_diff_accum_bits = 0;
-            tiny_diff_first_tick = 0;
-            stat_skip_nodiff++;
-            maybe_log_stats(last_sample_tick);
-            bool fire_idle_cb = false;
             xSemaphoreTake(dirty_mutex, portMAX_DELAY);
-            urgent_refresh = false;
             refresh_in_progress = false;
             UpdateDisplayBusyLocked();
-            fire_idle_cb = CheckRefreshIdleLocked();
+            bool fire_idle_cb = CheckRefreshIdleLocked();
             xSemaphoreGive(dirty_mutex);
-            if (fire_idle_cb && on_refresh_idle_) {
-                on_refresh_idle_();
-            }
-            vTaskDelay(1);
+            if (fire_idle_cb && on_refresh_idle_) on_refresh_idle_();
             continue;
         }
 
-        // 可选：过滤超小差异（防止抗锯齿/边界振荡导致的无意义刷新）
-        // 注意：不立即同步 prev_buffer，避免累计误差；达到阈值后再强制刷新
-        if (!urgent && !force_full && result.diff_ratio < kMinDiffBitRatio) {
-            if (tiny_diff_streak == 0) {
-                tiny_diff_first_tick = last_sample_tick;
-            }
-            tiny_diff_streak++;
-            tiny_diff_accum_bits += result.diff_bits;
-
-            bool force_due = (tiny_diff_streak >= kTinyMaxStreak) ||
-                             (tiny_diff_accum_bits >= kTinyMaxAccumBits) ||
-                             (last_sample_tick - tiny_diff_first_tick >= kTinyMaxHoldTicks);
-            if (!force_due) {
-                ESP_LOGI(TAG,
-                         "[REFRESH] Diff too small (bits=%.2f%%), "
-                         "skip to reduce flicker (streak=%d, accum=%ub)",
-                         result.diff_ratio * 100.0f,
-                         tiny_diff_streak, (unsigned)tiny_diff_accum_bits);
-                stat_skip_tiny++;
-                maybe_log_stats(last_sample_tick);
-                vTaskDelay(1);
-                continue;
-            }
-            stat_tiny_forced++;
-        } else {
-            tiny_diff_streak = 0;
-            tiny_diff_accum_bits = 0;
-            tiny_diff_first_tick = 0;
-        }
-
-        const size_t total_bytes = lcd_spi_data.buffer_len;
-        const size_t total_bits = total_bytes * 8;
-        ESP_LOGI(TAG, "[STRATEGY] Diff analysis: bits=%u/%u (%.2f%%)",
-                 (unsigned)result.diff_bits, (unsigned)total_bits, result.diff_ratio * 100.0f);
-
         // Decide FULL vs PARTIAL
-        bool should_full = !prev_buffer_synced || !prev_buffer;
-        if (!should_full && force_full) {
-            should_full = true;
-        }
-        if (!should_full && result.diff_ratio >= kForceFullDiffRatio) {
-            should_full = true;
-            ESP_LOGI(TAG, "[STRATEGY] diff_ratio>=30%% -> FULL");
-        }
-        if (!should_full && partial_since_full >= 10) {
-            should_full = true;
-        }
-
-        stat_refresh++;
-        if (urgent) {
-            stat_urgent++;
-        }
+        bool should_full = !prev_buffer_synced || !prev_buffer || force_full;
+        if (!should_full && result.diff_ratio >= kForceFullDiffRatio) should_full = true;
+        if (!should_full && partial_since_full >= 10) should_full = true;
 
         if (should_full) {
-            stat_full++;
-            ESP_LOGI(TAG, "[REFRESH] Performing FULL refresh");
+            ESP_LOGI(TAG, "[REFRESH] FULL refresh (urgent=%d periodic=%d)", urgent, periodic);
             EPD_Init();
             EPD_Display();
-
             memcpy(prev_buffer, tx_buf, lcd_spi_data.buffer_len);
             prev_buffer_synced = true;
             partial_since_full = 0;
-        } else
-        {
-            stat_partial++;
-            ESP_LOGI(TAG, "[REFRESH] Performing PARTIAL refresh");
+        } else {
+            ESP_LOGI(TAG, "[REFRESH] PARTIAL refresh");
             EPD_Init();
             EPD_DisplayPart();
             memcpy(prev_buffer, tx_buf, lcd_spi_data.buffer_len);
             prev_buffer_synced = true;
             partial_since_full++;
         }
+
         xSemaphoreTake(dirty_mutex, portMAX_DELAY);
         refresh_in_progress = false;
         UpdateDisplayBusyLocked();
         bool fire_idle_cb = CheckRefreshIdleLocked();
         xSemaphoreGive(dirty_mutex);
-        if (fire_idle_cb && on_refresh_idle_) {
-            on_refresh_idle_();
-        }
-        tiny_diff_streak = 0;
-        tiny_diff_accum_bits = 0;
-        tiny_diff_first_tick = 0;
-        maybe_log_stats(xTaskGetTickCount());
+        if (fire_idle_cb && on_refresh_idle_) on_refresh_idle_();
     }
 }
 

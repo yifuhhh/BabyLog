@@ -1,57 +1,126 @@
 #include <stdio.h>
 #include <driver/gpio.h>
+#include <esp_log.h>
+#include <esp_timer.h>
+#include "rom/ets_sys.h"
 #include <freertos/FreeRTOS.h>
 #include "board_power_bsp.h"
 #include "charge_status.h"
 
+static constexpr char* kLedTag = (char*)"PowerLed";
+
+// LED is active-LOW: GPIO3=0 → ON, GPIO3=1 → OFF
+static constexpr int kSteadyDuty = 70;  // 70% brightness for steady ON states
+
+// Helper: set LED fully on/off using the gpio_hold pattern that works on this board
+static inline void led_set(bool on) {
+    gpio_hold_dis((gpio_num_t)GPIO_NUM_3);
+    gpio_set_level(GPIO_NUM_3, on ? 0 : 1);
+    gpio_hold_en((gpio_num_t)GPIO_NUM_3);
+}
+
+// Helper: software PWM at given duty (0-100) for duration_ms, 100Hz (10ms cycle)
+static inline void led_pwm(int duty_pct, int duration_ms) {
+    int on_us  = duty_pct * 100;       // 0–10000 µs
+    int off_us = (100 - duty_pct) * 100;
+    int cycles = duration_ms / 10;     // 10ms per cycle
+    for (int c = 0; c < cycles; c++) {
+        if (on_us > 0) {
+            gpio_hold_dis((gpio_num_t)GPIO_NUM_3);
+            gpio_set_level(GPIO_NUM_3, 0);  // LED ON
+            ets_delay_us(on_us);
+        }
+        if (off_us > 0) {
+            gpio_set_level(GPIO_NUM_3, 1);  // LED OFF
+            gpio_hold_en((gpio_num_t)GPIO_NUM_3);
+            ets_delay_us(off_us);
+        }
+    }
+}
+
 void BoardPowerBsp::PowerLedTask(void *arg) {
     auto* self = static_cast<BoardPowerBsp*>(arg);
+
+    // Configure GPIO3 (LED) as output with pullup
     gpio_config_t gpio_conf = {};
     gpio_conf.intr_type     = GPIO_INTR_DISABLE;
     gpio_conf.mode          = GPIO_MODE_OUTPUT;
     gpio_conf.pin_bit_mask  = (0x1ULL << GPIO_NUM_3);
     gpio_conf.pull_down_en  = GPIO_PULLDOWN_DISABLE;
     gpio_conf.pull_up_en    = GPIO_PULLUP_ENABLE;
-    ESP_ERROR_CHECK_WITHOUT_ABORT(gpio_config(&gpio_conf));
-    for (;;) {
-        if (self->led_override_enabled_.load(std::memory_order_relaxed)) {
-            const bool blink = self->led_override_blink_.load(std::memory_order_relaxed);
-            if (blink) {
-                const bool phase = !self->led_override_phase_.load(std::memory_order_relaxed);
-                self->led_override_phase_.store(phase, std::memory_order_relaxed);
-                gpio_hold_dis((gpio_num_t)GPIO_NUM_3);
-                gpio_set_level(GPIO_NUM_3, phase ? 0 : 1);
-                gpio_hold_en((gpio_num_t)GPIO_NUM_3);
-                vTaskDelay(pdMS_TO_TICKS(500));
-                continue;
-            }
-            gpio_hold_dis((gpio_num_t)GPIO_NUM_3);
-            gpio_set_level(GPIO_NUM_3, 1);
-            gpio_hold_en((gpio_num_t)GPIO_NUM_3);
-            vTaskDelay(pdMS_TO_TICKS(500));
-            continue;
-        }
+    gpio_config(&gpio_conf);
 
+    // LED OFF on startup
+    led_set(false);
+
+    // Breathing pattern: 22 steps (0→67→0% duty), each step 150ms
+    // Max brightness = 2/3 (67%). Software PWM at ~100Hz: 15 cycles of 10ms per step.
+    static const int kBreath[] = {
+        2, 5, 10, 17, 25, 35, 44, 52, 59, 63,
+        67, 63, 59, 52, 44, 35, 25, 17, 10, 5, 2, 0
+    };
+    const int kBreathLen = sizeof(kBreath) / sizeof(kBreath[0]);
+
+    bool last_button = false;
+    bool last_charging = false;
+
+    for (;;) {
         ChargeStatus::Snapshot snap{};
         const bool has_status = self && self->charge_status_;
+        // Update charge status before reading
         if (has_status) {
+            self->charge_status_->Tick(esp_timer_get_time() / 1000);
             snap = self->charge_status_->Get();
         }
-        gpio_hold_dis((gpio_num_t)GPIO_NUM_3);
-        if (has_status && snap.full) {
-            gpio_set_level(GPIO_NUM_3, 0);
-            gpio_hold_en((gpio_num_t)GPIO_NUM_3);
-            vTaskDelay(pdMS_TO_TICKS(500));
-        } else if (has_status && snap.charging) {
-            gpio_set_level(GPIO_NUM_3, 0);
-            vTaskDelay(pdMS_TO_TICKS(200));
-            gpio_set_level(GPIO_NUM_3, 1);
-            gpio_hold_en((gpio_num_t)GPIO_NUM_3);
-            vTaskDelay(pdMS_TO_TICKS(2800));
+
+        bool button_led = self->button_led_.load(std::memory_order_relaxed);
+        bool charging = has_status && snap.charging && !snap.full;
+
+        if (charging != last_charging || button_led != last_button) {
+            ESP_LOGI(kLedTag, "state: charging=%d button=%d full=%d has_status=%d snap_charging=%d snap_power=%d",
+                     charging, button_led, snap.full, has_status, snap.charging, snap.power_present);
+            last_charging = charging;
+            last_button = button_led;
+        }
+
+        if (button_led) {
+            // BOOT pressed → LED ON at 70%
+            led_pwm(kSteadyDuty, 50);
+        } else if (has_status && snap.full) {
+            // Battery full → LED ON at 70%
+            led_pwm(kSteadyDuty, 200);
+        } else if (charging) {
+            // Breathing via software PWM (max 67%)
+            for (int i = 0; i < kBreathLen; i++) {
+                // Abort breathing if button pressed
+                if (self->button_led_.load(std::memory_order_relaxed)) break;
+
+                int duty = kBreath[i];
+                int on_us  = duty * 100;       // 0–10000 µs
+                int off_us = (100 - duty) * 100;
+
+                // 10 PWM cycles per step (10 × 10 ms = 100 ms total → 2.2s full cycle)
+                // LED is active-LOW: GPIO3=0 → ON, GPIO3=1 → OFF
+                for (int c = 0; c < 10; c++) {
+                    if (on_us > 0) {
+                        gpio_hold_dis((gpio_num_t)GPIO_NUM_3);
+                        gpio_set_level(GPIO_NUM_3, 0);  // LED ON
+                        ets_delay_us(on_us);
+                    }
+                    if (off_us > 0) {
+                        gpio_set_level(GPIO_NUM_3, 1);  // LED OFF
+                        gpio_hold_en((gpio_num_t)GPIO_NUM_3);
+                        ets_delay_us(off_us);
+                    }
+                }
+            }
+            // Ensure LED OFF after breathing cycle
+            led_set(false);
+            vTaskDelay(pdMS_TO_TICKS(50));
         } else {
-            gpio_set_level(GPIO_NUM_3, 1);
-            gpio_hold_en((gpio_num_t)GPIO_NUM_3);
-            vTaskDelay(pdMS_TO_TICKS(500));
+            // Idle → LED OFF
+            led_set(false);
+            vTaskDelay(pdMS_TO_TICKS(200));
         }
     }
 }
@@ -70,7 +139,7 @@ BoardPowerBsp::BoardPowerBsp(int epdPowerPin, int audioPowerPin, int audioAmpPin
     gpio_conf.pull_down_en  = GPIO_PULLDOWN_DISABLE;
     gpio_conf.pull_up_en    = GPIO_PULLUP_ENABLE;
     ESP_ERROR_CHECK_WITHOUT_ABORT(gpio_config(&gpio_conf));
-    xTaskCreatePinnedToCore(PowerLedTask, "PowerLedTask", 3 * 1024, this, 2, NULL, 0);
+    xTaskCreatePinnedToCore(PowerLedTask, "PowerLedTask", 4 * 1024, this, 2, NULL, 0);
 }
 
 BoardPowerBsp::~BoardPowerBsp() {
@@ -124,8 +193,6 @@ void BoardPowerBsp::VbatPowerOff() {
     gpio_hold_en((gpio_num_t)vbatPowerPin_);
 }
 
-void BoardPowerBsp::SetFactoryLedOverride(bool enabled, bool blink) {
-    led_override_enabled_.store(enabled, std::memory_order_relaxed);
-    led_override_blink_.store(blink, std::memory_order_relaxed);
-    led_override_phase_.store(false, std::memory_order_relaxed);
+void BoardPowerBsp::SetButtonLed(bool on) {
+    button_led_.store(on, std::memory_order_relaxed);
 }

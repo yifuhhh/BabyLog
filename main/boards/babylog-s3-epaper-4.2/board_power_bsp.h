@@ -12,9 +12,7 @@ private:
     const int audioAmpPin_;
     const int vbatPowerPin_;
     ChargeStatus* charge_status_ = nullptr;
-    std::atomic<bool> led_override_enabled_{false};
-    std::atomic<bool> led_override_blink_{false};
-    std::atomic<bool> led_override_phase_{false};
+    std::atomic<bool> button_led_{false};  // true = LED on (BOOT pressed)
 
     static void PowerLedTask(void *arg);
 
@@ -30,7 +28,7 @@ public:
     void PowerAmpOff();
     void VbatPowerOn();
     void VbatPowerOff();
-    void SetFactoryLedOverride(bool enabled, bool blink);
+    void SetButtonLed(bool on);  // Called on BOOT press/release
 };
 
 #endif

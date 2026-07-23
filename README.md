@@ -17,6 +17,13 @@ An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sl
 - **Offline voice command recognition** — Long-press BOOT to start push-to-talk; MultiNet7 (Chinese) recognizes 7 commands via pinyin, no cloud/WiFi required
 - **Button navigation** — UP/DOWN to switch active column, short-click BOOT to confirm column selection
 - **Auto-stacking entries** — LVGL flex column layout with CJK font (SourceHanSansSC)
+- **Power optimization** — Event-driven e-ink refresh (on button press, voice input, or every 1 hour), automatic light sleep via ESP-IDF PM, WiFi/Bluetooth off
+- **Smart LED control** — Active-LOW LED on GPIO3 with software PWM:
+  - **OFF** when idle (no USB, not pressing BOOT)
+  - **Breathing** at 2/3 max brightness when charging (2.2s cycle)
+  - **Solid ON** at 70% brightness when battery is full
+  - **Solid ON** at 70% brightness when BOOT button is pressed
+- **Charge status monitoring** — Periodic GPIO polling detects charging/full/no-power states
 
 ## Voice Commands
 
@@ -50,7 +57,11 @@ idf.py -p /dev/cu.usbmodem21101 flash
 
 - `CONFIG_SR_MN_CN_MULTINET7_QUANT=y` — enables Chinese MultiNet7 command recognition
 - `CONFIG_BOARD_TYPE_BABYLOG_S3_EPAPER_4_2=y` — board selection
+- `CONFIG_PM_ENABLE=y` — enables ESP-IDF power management for automatic light sleep
+- `CONFIG_FREERTOS_USE_TICKLESS_IDLE=y` — tickless idle for lower power consumption
 - Partition table: `partitions/v2/16m.csv` — includes a 4MB `model` partition (SPIFFS) for esp-sr models
+
+> **Note**: Running `idf.py set-target esp32s3` resets sdkconfig. After reconfigure, verify `CONFIG_SR_MN_CN_MULTINET7_QUANT=y` and PM settings are still set.
 
 ## Project Structure
 

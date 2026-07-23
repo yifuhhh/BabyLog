@@ -253,6 +253,16 @@ private:
         confirm_button_.OnLongPress([this]() {
             Application::GetInstance().StartListening();
         });
+
+        // LED: on while BOOT is held, off when released (only when not charging).
+        confirm_button_.OnPressDown([this]() {
+            ESP_LOGI(kTag, "BOOT pressed → LED on");
+            if (power_) power_->SetButtonLed(true);
+        });
+        confirm_button_.OnPressUp([this]() {
+            ESP_LOGI(kTag, "BOOT released → LED off");
+            if (power_) power_->SetButtonLed(false);
+        });
     }
 
     // Forward a button event to the active page and trigger an e-paper refresh.
