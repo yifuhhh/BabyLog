@@ -19,6 +19,7 @@ enum class UiPageEventType : uint8_t {
     ConfirmClick,
     ConfirmLongPress,
     ConfirmDoubleClick,
+    TimeTick,
 };
 
 struct UiPageEvent {

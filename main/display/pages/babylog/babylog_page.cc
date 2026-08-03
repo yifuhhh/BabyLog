@@ -1,13 +1,25 @@
 #include "babylog_page.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <esp_log.h>
 #include <esp_timer.h>
 
+#include <ctime>
+#include "boards/babylog-s3-epaper-4.2/rtc_pcf8563.h"
+#include "boards/babylog-s3-epaper-4.2/charge_status.h"
+
 #include <lvgl.h>
 
 #include "display.h"
+
+// C accessors from board
+extern "C" RtcPcf8563* BabyLogGetRtc();
+extern "C" ChargeStatus::Snapshot BabyLogGetChargeSnapshot();
+
+#include "babylog_header_cache.h"
+volatile uint32_t g_babylog_charge_state = 0;
 
 LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
 LV_FONT_DECLARE(SourceHanSansSC_Medium_slim);
@@ -67,16 +79,29 @@ void BabyLogPage::Build() {
     lv_obj_set_style_pad_all(screen_, 0, 0);
     lv_obj_set_style_border_width(screen_, 0, 0);
     
-    // Create 3 columns
+    // Header: two labels directly on screen (no container to avoid layout issues)
+    constexpr int kHeaderH = 20;
+    time_label_ = lv_label_create(screen_);
+    lv_obj_set_style_text_font(time_label_, &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_pos(time_label_, 4, 2);
+    lv_label_set_text(time_label_, "--:--");
+
+    battery_label_ = lv_label_create(screen_);
+    lv_obj_set_style_text_font(battery_label_, &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(battery_label_, 320, 2);
+    lv_label_set_text(battery_label_, "?%");
+    
+    // Create 3 columns (shifted down by kHeaderH)
     int col_width = 400 / 3;  // ~133 pixels each
+    int col_height = 300 - kHeaderH;  // 280
     
     for (int i = 0; i < kNumColumns; ++i) {
         int x = i * col_width;
         
         // Column container
         column_containers_[i] = lv_obj_create(screen_);
-        lv_obj_set_size(column_containers_[i], col_width, 300);
-        lv_obj_set_pos(column_containers_[i], x, 0);
+        lv_obj_set_size(column_containers_[i], col_width, col_height);
+        lv_obj_set_pos(column_containers_[i], x, kHeaderH);
         lv_obj_set_style_bg_color(column_containers_[i], lv_color_make(0xFF, 0xFF, 0xFF), 0);
         lv_obj_set_style_border_width(column_containers_[i], 1, 0);
         lv_obj_set_style_border_color(column_containers_[i], lv_color_make(0xC0, 0xC0, 0xC0), 0);
@@ -90,7 +115,7 @@ void BabyLogPage::Build() {
         // Scrollable content area — flex column so entry items auto-stack
         // vertically and the container scrolls when content overflows.
         column_scrolls_[i] = lv_obj_create(column_containers_[i]);
-        lv_obj_set_size(column_scrolls_[i], col_width - 6, 260);
+        lv_obj_set_size(column_scrolls_[i], col_width - 6, col_height - 30);
         lv_obj_set_pos(column_scrolls_[i], 0, 30);
         lv_obj_set_style_bg_color(column_scrolls_[i], lv_color_make(0xFF, 0xFF, 0xFF), 0);
         lv_obj_set_style_border_width(column_scrolls_[i], 0, 0);
@@ -106,14 +131,11 @@ void BabyLogPage::Build() {
 void BabyLogPage::CreateColumnHeader(lv_obj_t* parent, int col_index, const char* title_cn, const char* title_en) {
     uint32_t col_color = GetColumnColor(col_index);
     
-    // Header background
+    // Header background — grey for unselected, column color when active
     column_headers_[col_index] = lv_obj_create(parent);
     lv_obj_set_size(column_headers_[col_index], lv_pct(100), 28);
     lv_obj_set_pos(column_headers_[col_index], 0, 0);
-    lv_obj_set_style_bg_color(column_headers_[col_index], lv_color_make(
-        (col_color >> 16) & 0xFF,
-        (col_color >> 8) & 0xFF,
-        col_color & 0xFF), 0);
+    lv_obj_set_style_bg_color(column_headers_[col_index], lv_color_make(0x80, 0x80, 0x80), 0);
     lv_obj_set_style_border_width(column_headers_[col_index], 0, 0);
     lv_obj_set_style_radius(column_headers_[col_index], 4, 0);
     
@@ -185,6 +207,9 @@ bool BabyLogPage::HandleEvent(const UiPageEvent& event) {
             return true;
         case UiPageEventType::ConfirmClick:
             SetActiveColumn((active_column_ + 1) % kNumColumns);
+            return true;
+        case UiPageEventType::TimeTick:
+            UpdateHeader();
             return true;
         default:
             return false;
@@ -349,6 +374,59 @@ void BabyLogPage::RenderPage() {
     for (size_t j = 0; j < sleeping.size(); ++j) {
         CreateEntryItem(column_scrolls_[2], sleeping[j], j);
     }
+    
+    UpdateHeader();
+}
+
+void BabyLogPage::UpdateHeader() {
+    if (time_label_ == nullptr || battery_label_ == nullptr) {
+        return;
+    }
+
+    // Date/time — use system clock (RTC I2C hangs in light sleep)
+    char time_buf[24] = {0};
+    tm timeinfo = {};
+    auto now = std::chrono::system_clock::now();
+    auto time_t_now = std::chrono::system_clock::to_time_t(now);
+    localtime_r(&time_t_now, &timeinfo);
+    strftime(time_buf, sizeof(time_buf), "%b %d %Y %H:%M", &timeinfo);
+    lv_label_set_text(time_label_, time_buf);
+
+    // Battery — use global cache (avoid Board::GetInstance() from LVGL task)
+    uint8_t pct = babylog_battery_percent();
+    bool charging = babylog_charge_charging();
+    bool full = babylog_charge_full();
+    bool pwr = babylog_charge_power_present();
+
+    const char* icon;
+    if (full || pct >= 90) {
+        icon = LV_SYMBOL_BATTERY_FULL;
+    } else if (pct >= 60) {
+        icon = LV_SYMBOL_BATTERY_3;
+    } else if (pct >= 40) {
+        icon = LV_SYMBOL_BATTERY_2;
+    } else if (pct >= 20) {
+        icon = LV_SYMBOL_BATTERY_1;
+    } else {
+        icon = LV_SYMBOL_BATTERY_EMPTY;
+    }
+
+    char bat_buf[24] = {0};
+    if (pct <= 100) {
+        snprintf(bat_buf, sizeof(bat_buf), "%s %d%%", icon, pct);
+    } else {
+        // Percent not yet available — fall back to status text
+        if (full) {
+            snprintf(bat_buf, sizeof(bat_buf), "%s Full", LV_SYMBOL_BATTERY_FULL);
+        } else if (charging) {
+            snprintf(bat_buf, sizeof(bat_buf), "%s Chg", LV_SYMBOL_BATTERY_3);
+        } else if (pwr) {
+            snprintf(bat_buf, sizeof(bat_buf), "%s PWR", LV_SYMBOL_BATTERY_FULL);
+        } else {
+            snprintf(bat_buf, sizeof(bat_buf), "%s BAT", LV_SYMBOL_BATTERY_EMPTY);
+        }
+    }
+    lv_label_set_text(battery_label_, bat_buf);
 }
 
 void BabyLogPage::SetActiveColumn(int idx) {
@@ -365,6 +443,19 @@ void BabyLogPage::SetActiveColumn(int idx) {
         uint32_t c = GetColumnColor(i);
         lv_obj_set_style_border_color(column_containers_[i],
                                       lv_color_make((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF), 0);
+        // Header: black when selected, light grey when unselected
+        if (column_headers_[i] != nullptr) {
+            if (active) {
+                lv_obj_set_style_bg_color(column_headers_[i], lv_color_make(0x00, 0x00, 0x00), 0);
+            } else {
+                lv_obj_set_style_bg_color(column_headers_[i], lv_color_make(0x80, 0x80, 0x80), 0);
+            }
+            // Text always white
+            lv_obj_t *label = lv_obj_get_child(column_headers_[i], 0);
+            if (label) {
+                lv_obj_set_style_text_color(label, lv_color_make(0xFF, 0xFF, 0xFF), 0);
+            }
+        }
     }
     ESP_LOGI(kTag, "Active column -> %d", idx);
 }

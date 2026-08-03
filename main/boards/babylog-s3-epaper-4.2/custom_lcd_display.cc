@@ -114,6 +114,7 @@ void CustomLcdDisplay::lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, 
     int src_w = (area->x2 - area->x1 + 1);
 
     //ESP_LOGI(TAG, "[FLUSH] LVGL area: x=%d-%d, y=%d-%d, w=%d, h=%d", x1, x2, y1, y2, w, h);
+    ESP_LOGI(TAG, "[FLUSH] area: x=%d-%d, y=%d-%d, w=%d, h=%d", x1, x2, y1, y2, w, h);
 
     // Convert RGB565 -> 1bpp into driver->buffer
     for (int yy = 0; yy < h; yy++) {
@@ -141,9 +142,7 @@ void CustomLcdDisplay::lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, 
         }
         sm_kick(kick_ms, "display_flush");
         //ESP_LOGI(TAG, "[FLUSH] Aligned rect: x=%d, y=%d, w=%d, h=%d", r.x, r.y, r.w, r.h);
-        //ESP_LOGI(TAG, "[FLUSH] Merged dirty: x=%d, y=%d, w=%d, h=%d (area=%d)",
-        //         driver->dirty.x, driver->dirty.y, driver->dirty.w, driver->dirty.h,
-        //         rect_area(driver->dirty));
+        ESP_LOGI(TAG, "[FLUSH] dirty: x=%d, y=%d, w=%d, h=%d area=%d", r.x, r.y, r.w, r.h, rect_area(r));
 
         if (driver->refresh_task) {
             xTaskNotifyGive(driver->refresh_task);
@@ -422,6 +421,7 @@ void CustomLcdDisplay::refresh_task_loop() {
 
         // Nothing to do (notified but no dirty region and not urgent/periodic)
         if (!urgent && !periodic && rect_area(r) == 0) {
+            ESP_LOGI(TAG, "[REFRESH] Skip: no dirty, urgent=%d periodic=%d", urgent, periodic);
             xSemaphoreTake(dirty_mutex, portMAX_DELAY);
             refresh_in_progress = false;
             UpdateDisplayBusyLocked();
@@ -456,6 +456,8 @@ void CustomLcdDisplay::refresh_task_loop() {
 
         // Diff analysis
         FrameDiffResult result = analyze_frame_diff(prev_buffer, tx_buf, Width, Height);
+        ESP_LOGI(TAG, "[REFRESH] diff_bits=%u diff_ratio=%.3f force_full=%d prev_synced=%d",
+                 result.diff_bits, result.diff_ratio, force_full, prev_buffer_synced);
 
         // Skip if nothing changed (unless forced)
         if (result.diff_bits == 0 && !force_full) {

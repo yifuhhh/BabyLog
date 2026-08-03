@@ -89,8 +89,13 @@ private:
     // Create entry item
     void CreateEntryItem(lv_obj_t* parent, const BabyLogEntry& entry, int index);
 
+    // Update header bar (date/time + battery)
+    void UpdateHeader();
+
     // LVGL objects
     lv_obj_t* screen_ = nullptr;
+    lv_obj_t* time_label_ = nullptr;
+    lv_obj_t* battery_label_ = nullptr;
     lv_obj_t* column_containers_[kNumColumns] = {nullptr};
     lv_obj_t* column_headers_[kNumColumns] = {nullptr};
     lv_obj_t* column_scrolls_[kNumColumns] = {nullptr};

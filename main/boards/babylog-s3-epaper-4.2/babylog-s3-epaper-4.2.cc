@@ -5,6 +5,8 @@
 #include <esp_adc/adc_oneshot.h>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <sys/time.h>
+#include <time.h>
 
 #include <memory>
 
@@ -72,6 +74,7 @@ public:
         InitializeChargeStatus();
         InitializeLcdDisplay();
         InitializeButtons();
+        StartTimeUpdateTimer();
     }
 
     std::string GetBoardType() override {
@@ -191,7 +194,58 @@ private:
         rtc_ = std::make_unique<RtcPcf8563>(i2c_bus_, RTC_I2C_ADDR);
         if (!rtc_->Init(RTC_INT_GPIO)) {
             ESP_LOGW(kTag, "RTC init failed");
+            return;
         }
+
+        // Set timezone to Pacific (handles DST automatically)
+        setenv("TZ", "PST8PDT,M3.2.0,M11.1.0", 1);
+        tzset();
+
+        // Read RTC time
+        tm rtc_time = {};
+        rtc_->GetTime(rtc_time);
+
+        // If RTC year is invalid (< 2025), or time is off by >1 hour from build time,
+        // set it from build time (__DATE__/__TIME__ are in local time)
+        {
+            const char* months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+            char mon_str[4] = {0};
+            int day, year, hour, min, sec;
+            sscanf(__DATE__, "%3s %d %d", mon_str, &day, &year);
+            sscanf(__TIME__, "%d:%d:%d", &hour, &min, &sec);
+            const char* p = strstr(months, mon_str);
+            int mon = p ? (p - months) / 3 : 0;
+
+            tm build_time = {};
+            build_time.tm_year = year - 1900;
+            build_time.tm_mon = mon;
+            build_time.tm_mday = day;
+            build_time.tm_hour = hour;
+            build_time.tm_min = min;
+            build_time.tm_sec = sec;
+            build_time.tm_isdst = -1;
+
+            time_t build_epoch = mktime(&build_time);
+            time_t rtc_epoch = mktime(&rtc_time);
+            bool needs_set = (rtc_time.tm_year + 1900 < 2025) ||
+                             (difftime(build_epoch, rtc_epoch) > 3600) ||
+                             (difftime(rtc_epoch, build_epoch) > 3600);
+            if (needs_set) {
+                ESP_LOGW(kTag, "RTC time invalid or stale, setting from build time");
+                rtc_->SetTime(build_time);
+                rtc_time = build_time;
+            }
+        }
+
+        // Sync system clock from RTC
+        // RTC stores local time, convert to UTC for settimeofday
+        time_t local_epoch = mktime(&rtc_time);
+        // mktime treats tm as local time, so local_epoch is UTC seconds
+        struct timeval tv = { .tv_sec = (long)local_epoch, .tv_usec = 0 };
+        settimeofday(&tv, nullptr);
+        ESP_LOGI(kTag, "System clock synced from RTC: %04d-%02d-%02d %02d:%02d:%02d",
+                 rtc_time.tm_year + 1900, rtc_time.tm_mon + 1, rtc_time.tm_mday,
+                 rtc_time.tm_hour, rtc_time.tm_min, rtc_time.tm_sec);
     }
 
     void InitializeNfc() {
@@ -276,6 +330,26 @@ private:
         display_->RequestUrgentRefresh();
     }
 
+    static void TimeUpdateCallback(void *arg) {
+        CustomBoard *self = static_cast<CustomBoard *>(arg);
+        if (self->display_ == nullptr) {
+            return;
+        }
+        UiPageEvent event;
+        event.type = UiPageEventType::TimeTick;
+        self->display_->DispatchPageEvent(event, /*only_active=*/true);
+        self->display_->RequestUrgentRefresh();
+    }
+
+    void StartTimeUpdateTimer() {
+        esp_timer_create_args_t timer_args = {};
+        timer_args.callback = &TimeUpdateCallback;
+        timer_args.arg = this;
+        timer_args.name = "time_update";
+        ESP_ERROR_CHECK(esp_timer_create(&timer_args, &time_update_timer_));
+        ESP_ERROR_CHECK(esp_timer_start_periodic(time_update_timer_, 60 * 1000 * 1000));  // 60 seconds
+    }
+
     uint16_t ReadBatteryVoltage() {
         static bool initialized = false;
         static adc_oneshot_unit_handle_t adc_handle = nullptr;
@@ -286,13 +360,13 @@ private:
                 .unit_id = ADC_UNIT_1,
                 .ulp_mode = ADC_ULP_MODE_DISABLE,
             };
-            ESP_ERROR_CHECK(adc_oneshot_new_unit(&init_config, &adc_handle));
+            if (adc_oneshot_new_unit(&init_config, &adc_handle) != ESP_OK) return 0;
 
             adc_oneshot_chan_cfg_t ch_config = {
                 .atten = ADC_ATTEN_DB_12,
                 .bitwidth = ADC_BITWIDTH_12,
             };
-            ESP_ERROR_CHECK(adc_oneshot_config_channel(adc_handle, ADC_CHANNEL_3, &ch_config));
+            if (adc_oneshot_config_channel(adc_handle, ADC_CHANNEL_3, &ch_config) != ESP_OK) return 0;
 
             adc_cali_curve_fitting_config_t cali_config = {
                 .unit_id = ADC_UNIT_1,
@@ -311,18 +385,30 @@ private:
 
         int raw_value = 0;
         int raw_voltage = 0;
-        ESP_ERROR_CHECK(adc_oneshot_read(adc_handle, ADC_CHANNEL_3, &raw_value));
-        ESP_ERROR_CHECK(adc_cali_raw_to_voltage(cali_handle, raw_value, &raw_voltage));
+        // Use non-fatal error checking — ADC reads can fail under PM light sleep
+        if (adc_oneshot_read(adc_handle, ADC_CHANNEL_3, &raw_value) != ESP_OK) return 0;
+        if (adc_cali_raw_to_voltage(cali_handle, raw_value, &raw_voltage) != ESP_OK) return 0;
         return static_cast<uint16_t>(raw_voltage * 2);
     }
 
     bool ReadBatteryStatus(uint16_t& voltage_mv, uint8_t& percent) {
         int voltage_sum = 0;
+        int valid_reads = 0;
         for (int i = 0; i < 10; ++i) {
-            voltage_sum += ReadBatteryVoltage();
+            uint16_t v = ReadBatteryVoltage();
+            if (v > 0) {
+                voltage_sum += v;
+                ++valid_reads;
+            }
         }
 
-        const int average_voltage = voltage_sum / 10;
+        if (valid_reads == 0) {
+            voltage_mv = 0;
+            percent = 0;
+            return false;
+        }
+
+        const int average_voltage = voltage_sum / valid_reads;
         if (average_voltage <= 0) {
             voltage_mv = 0;
             percent = 0;
@@ -348,6 +434,7 @@ private:
     Button up_button_;
     Button down_button_;
     Button confirm_button_;
+    esp_timer_handle_t time_update_timer_ = nullptr;
 };
 
 }  // namespace
@@ -373,4 +460,70 @@ extern "C" ChargeStatus::Snapshot BabyLogGetChargeSnapshot() {
 extern "C" BabyLogNfc* BabyLogGetNfc() {
     auto& board = static_cast<CustomBoard&>(Board::GetInstance());
     return board.GetNfc();
+}
+
+extern "C" bool BabyLogGetBatteryLevel(int* level, bool* charging, bool* discharging) {
+    auto& board = static_cast<CustomBoard&>(Board::GetInstance());
+    int lvl = 0;
+    bool chg = false, dis = false;
+    bool ok = board.GetBatteryLevel(lvl, chg, dis);
+    if (level) *level = lvl;
+    if (charging) *charging = chg;
+    if (discharging) *discharging = dis;
+    return ok;
+}
+
+// Safe battery percent read for non-LVGL tasks (PowerLedTask on core 0).
+// Returns 0-100, or 255 if read failed.
+// Uses its own static ADC handle — does NOT call Board::GetInstance() to avoid
+// potential issues with singleton access from the LED task.
+extern "C" uint8_t BabyLogReadBatteryPercent(void) {
+    static adc_oneshot_unit_handle_t adc_handle = nullptr;
+    static adc_cali_handle_t cali_handle = nullptr;
+    static bool initialized = false;
+
+    if (!initialized) {
+        adc_oneshot_unit_init_cfg_t init_config = {
+            .unit_id = ADC_UNIT_1,
+            .ulp_mode = ADC_ULP_MODE_DISABLE,
+        };
+        if (adc_oneshot_new_unit(&init_config, &adc_handle) != ESP_OK) return 255;
+
+        adc_oneshot_chan_cfg_t ch_config = {
+            .atten = ADC_ATTEN_DB_12,
+            .bitwidth = ADC_BITWIDTH_12,
+        };
+        if (adc_oneshot_config_channel(adc_handle, ADC_CHANNEL_3, &ch_config) != ESP_OK) return 255;
+
+        adc_cali_curve_fitting_config_t cali_config = {
+            .unit_id = ADC_UNIT_1,
+            .chan = ADC_CHANNEL_3,
+            .atten = ADC_ATTEN_DB_12,
+            .bitwidth = ADC_BITWIDTH_12,
+        };
+        if (adc_cali_create_scheme_curve_fitting(&cali_config, &cali_handle) != ESP_OK) return 255;
+        initialized = true;
+    }
+
+    int voltage_sum = 0;
+    int valid_reads = 0;
+    for (int i = 0; i < 10; ++i) {
+        int raw_value = 0;
+        int raw_voltage = 0;
+        if (adc_oneshot_read(adc_handle, ADC_CHANNEL_3, &raw_value) == ESP_OK &&
+            adc_cali_raw_to_voltage(cali_handle, raw_value, &raw_voltage) == ESP_OK) {
+            voltage_sum += raw_voltage * 2;
+            ++valid_reads;
+        }
+    }
+
+    if (valid_reads == 0) return 255;
+
+    int avg_voltage = voltage_sum / valid_reads;
+    if (avg_voltage <= 0) return 255;
+
+    int pct = (-1 * avg_voltage * avg_voltage + 9016 * avg_voltage - 19189000) / 10000;
+    if (pct > 100) pct = 100;
+    if (pct < 0) pct = 0;
+    return static_cast<uint8_t>(pct);
 }

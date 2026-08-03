@@ -6,6 +6,10 @@
 #include <freertos/FreeRTOS.h>
 #include "board_power_bsp.h"
 #include "charge_status.h"
+#include "display/pages/babylog/babylog_header_cache.h"
+
+// Reads battery percentage from ADC (safe from core 0, not from LVGL task)
+extern "C" uint8_t BabyLogReadBatteryPercent(void);
 
 static constexpr char* kLedTag = (char*)"PowerLed";
 
@@ -63,6 +67,7 @@ void BoardPowerBsp::PowerLedTask(void *arg) {
 
     bool last_button = false;
     bool last_charging = false;
+    int battery_read_counter = 0;
 
     for (;;) {
         ChargeStatus::Snapshot snap{};
@@ -75,6 +80,18 @@ void BoardPowerBsp::PowerLedTask(void *arg) {
 
         bool button_led = self->button_led_.load(std::memory_order_relaxed);
         bool charging = has_status && snap.charging && !snap.full;
+
+        // Update global charge state cache for header display
+        babylog_set_charge_state(charging, has_status && snap.full, has_status && snap.power_present);
+
+        // Read battery percent every ~20 loop iterations
+        if (++battery_read_counter >= 20) {
+            battery_read_counter = 0;
+            uint8_t pct = BabyLogReadBatteryPercent();
+            if (pct <= 100) {
+                babylog_set_battery_percent(pct);
+            }
+        }
 
         if (charging != last_charging || button_led != last_button) {
             ESP_LOGI(kLedTag, "state: charging=%d button=%d full=%d has_status=%d snap_charging=%d snap_power=%d",
