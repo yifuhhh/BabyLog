@@ -74,7 +74,8 @@ private:
 
     ModelSlot cn_;
     ModelSlot en_;
-    std::string active_lang_ = "cn";
+    std::string active_lang_ = "cn";   // currently bound model
+    std::string desired_lang_ = "cn";   // requested language; applied once models load
 
     std::atomic<bool> running_{false};
     std::mutex buffer_mutex_;

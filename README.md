@@ -15,7 +15,7 @@ An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sl
 
 - **3-column baby log** — Feeding (喂奶), Excreting (排泄), Sleeping (睡眠) — displayed on e-paper with timestamps
 - **Bilingual (Chinese/English)** — Settings menu (long-press UP) toggles display language and voice recognition language; choice persists in NVS
-- **Offline voice command recognition** — Long-press BOOT to start push-to-talk; MultiNet7 recognizes 7 commands in the active language, no cloud/WiFi required
+- **Offline voice command recognition** — Long-press BOOT to start push-to-talk; MultiNet7 recognizes natural phrases in the active language (7 Chinese, 18 English variants), no cloud/WiFi required
 - **Button navigation** — UP/DOWN to switch active column, short-click BOOT to confirm column selection
 - **Auto-stacking entries** — LVGL flex column layout with CJK font (SourceHanSansSC)
 - **Power optimization** — Event-driven e-ink refresh (on button press, voice input, or every 1 hour), automatic light sleep via ESP-IDF PM, WiFi/Bluetooth off
@@ -44,15 +44,17 @@ Both Chinese (pinyin) and English phrase sets are recognized. The active set fol
 
 ### English
 
-| Phrase | Category |
-|--------|----------|
-| feed milk | Feeding |
-| drink water | Feeding |
-| eat food | Feeding |
-| change diaper | Excreting |
-| poop | Excreting |
-| go sleep | Sleeping |
-| wake up | Sleeping |
+Multiple natural phrasings are recognized per category. The display normalizes each to a short canonical label (shown in **bold**).
+
+| Recognized phrases | Displays | Category |
+|--------------------|----------|----------|
+| feed milk, give milk, milk, drink milk, feed the baby | **milk** | Feeding |
+| drink water, water | **water** | Feeding |
+| eat food, food | **food** | Feeding |
+| change diaper, diaper, wet diaper | **diaper** | Excreting |
+| poop | **poop** | Excreting |
+| go sleep, go to sleep, sleep, time to sleep | **sleep** | Sleeping |
+| wake up | **wake up** | Sleeping |
 
 ## Settings Menu
 

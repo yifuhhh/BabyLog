@@ -6,6 +6,10 @@
 #include <esp_mn_speech_commands.h>
 #include <model_path.h>
 
+extern "C" {
+#include <flite_g2p.h>
+}
+
 #include <cstring>
 
 #define TAG "CmdRecognizer"
@@ -25,17 +29,42 @@ const EspCommandRecognizer::CommandDef EspCommandRecognizer::kCommandsCN[] = {
 };
 
 // English baby-care commands. `text` is space-separated lowercase English
-// words registered with English MultiNet7; `phrase` is handed to
-// BabyLogPage::RecognizeIntent, which matches the existing English keywords
-// (milk/feed/water/food/diaper/poop/sleep/wake/...).
+// words registered with English MultiNet7 (converted to phonemes via
+// flite_g2p); `phrase` is handed to BabyLogPage::RecognizeIntent, which
+// matches the existing English keywords (milk/feed/water/food/diaper/poop/
+// pee/wet/sleep/wake/...). Several natural alternatives are registered per
+// category (sharing the same command id) so a partial or differently-worded
+// utterance still triggers — MultiNet7 matches the exact registered phrase,
+// so broader coverage noticeably improves the hit rate.
+// Each phrase gets a UNIQUE command id so the id->phrase lookup in Feed()
+// returns the exact recognized phrase rather than the first variant of a
+// shared id. BabyLogPage::RecognizeIntent routes by keyword, not by id, so
+// the specific id value is irrelevant to category assignment.
+// `text` is the full phrase registered with MultiNet7 for broad recognition
+// coverage; `phrase` is the canonical short label shown on the e-paper display
+// (milk / water / food / diaper / poop / sleep / wake up).
 const EspCommandRecognizer::CommandDef EspCommandRecognizer::kCommandsEN[] = {
-    {1, "feed milk",    "feed milk"},
-    {2, "drink water",  "drink water"},
-    {3, "eat food",     "eat food"},
-    {4, "change diaper","change diaper"},
-    {5, "poop",         "poop"},
-    {6, "go sleep",     "go sleep"},
-    {7, "wake up",      "wake up"},
+    // Feeding (ids 1-9)
+    {1, "feed milk",      "milk"},
+    {2, "give milk",      "milk"},
+    {3, "milk",           "milk"},
+    {4, "drink milk",     "milk"},
+    {5, "drink water",    "water"},
+    {6, "water",          "water"},
+    {7, "eat food",       "food"},
+    {8, "food",           "food"},
+    {9, "feed the baby",  "milk"},
+    // Excreting (ids 10-13)
+    {10, "change diaper", "diaper"},
+    {11, "diaper",        "diaper"},
+    {12, "poop",          "poop"},
+    {13, "wet diaper",    "diaper"},
+    // Sleeping (ids 14-18)
+    {14, "go sleep",      "sleep"},
+    {15, "go to sleep",   "sleep"},
+    {16, "sleep",         "sleep"},
+    {17, "time to sleep", "sleep"},
+    {18, "wake up",       "wake up"},
 };
 
 EspCommandRecognizer::~EspCommandRecognizer() {
@@ -54,16 +83,36 @@ EspCommandRecognizer::~EspCommandRecognizer() {
     }
 }
 
-// Bake the slot's command vocabulary into its model data. esp-sr keeps a
-// single global speech-command staging list (esp_mn_root) bound to one model
-// at a time, so we (re)alloc + repopulate + update on every activation.
+// Bake the slot's command vocabulary into its model data.
+//
+// esp-sr's `esp_mn_commands_add()` runs the English grapheme->phoneme converter
+// (flite_g2p) on EVERY command string when CONFIG_SR_MN_EN_MULTINET7_QUANT is
+// defined — that corrupts Chinese pinyin (pinyin isn't English text). To keep
+// both models usable we instead call `esp_mn_commands_phoneme_add()` and
+// supply the recognition unit explicitly:
+//   * Chinese mn7_cn  -> the unit is pinyin, so phonemes == pinyin string.
+//   * English mn7_en  -> the unit is phonemes, so phonemes == flite_g2p(text).
+// esp-sr keeps a single global speech-command staging list (esp_mn_root)
+// bound to one model at a time, so we (re)alloc + repopulate + update on every
+// activation.
 void EspCommandRecognizer::RegisterCommands(const ModelSlot& slot) {
     if (!slot.ready || slot.iface == nullptr || slot.data == nullptr) {
         return;
     }
+    const bool is_english = (slot.commands == kCommandsEN);
     esp_mn_commands_alloc(slot.iface, slot.data);
     for (size_t i = 0; i < slot.command_count; ++i) {
-        esp_err_t ret = esp_mn_commands_add(slot.commands[i].id, slot.commands[i].text);
+        const char* text = slot.commands[i].text;
+        const char* phonemes = text;  // Chinese: pinyin is the recognition unit
+        char* g2p_phonemes = nullptr;
+        if (is_english) {
+            g2p_phonemes = flite_g2p(text, 1);
+            phonemes = g2p_phonemes;
+        }
+        esp_err_t ret = esp_mn_commands_phoneme_add(slot.commands[i].id, text, phonemes);
+        if (g2p_phonemes != nullptr) {
+            free(g2p_phonemes);
+        }
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "Failed to add command '%s' (%s) (err=%d)",
                      slot.commands[i].phrase, slot.commands[i].text, ret);
@@ -135,7 +184,11 @@ bool EspCommandRecognizer::Initialize(AudioCodec* codec, srmodel_list_t* models_
         return false;
     }
 
-    if (active_lang_ == "en" && !en_.ready) {
+    // Activate the requested language (set before models were loaded) now that
+    // the slots exist, falling back to Chinese if the English model is missing.
+    if (desired_lang_ == "en" && en_.ready) {
+        active_lang_ = "en";
+    } else {
         active_lang_ = "cn";
     }
     RegisterCommands(ActiveSlot());
@@ -154,9 +207,10 @@ void EspCommandRecognizer::OnWakeWordDetected(std::function<void(const std::stri
 
 void EspCommandRecognizer::SetLanguage(const std::string& lang) {
     std::string want = (lang == "en") ? "en" : "cn";
+    desired_lang_ = want;
     if (want == "en" && !en_.ready) {
-        ESP_LOGW(TAG, "English model not available, keeping Chinese");
-        want = "cn";
+        ESP_LOGW(TAG, "English model not available yet, will apply after init");
+        return;
     }
     if (want == active_lang_) {
         return;
