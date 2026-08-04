@@ -45,6 +45,12 @@ public:
 
     AudioService& GetAudioService() { return audio_service_; }
 
+    // Display/recognition language: "cn" or "en". Persisted in NVS; switching
+    // notifies the recognizer to use the matching MultiNet model and refreshes
+    // the active page so headers/entries re-render in the new language.
+    std::string GetLanguage() const { return language_; }
+    void SetLanguage(const std::string& lang);
+
 private:
     Application();
     ~Application();
@@ -52,6 +58,7 @@ private:
     std::atomic<DeviceState> state_{kDeviceStateUnknown};
     std::atomic<bool> listening_{false};
     AudioService audio_service_;
+    std::string language_ = "cn";
 };
 
 #endif  // _APPLICATION_H_

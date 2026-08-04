@@ -85,6 +85,10 @@ private:
     
     // Create column header
     void CreateColumnHeader(lv_obj_t* parent, int col_index, const char* title_cn, const char* title_en);
+
+    // Re-apply column-header text for the current language (called on show /
+    // language change since headers are built once).
+    void UpdateColumnHeaders();
     
     // Create entry item
     void CreateEntryItem(lv_obj_t* parent, const BabyLogEntry& entry, int index);

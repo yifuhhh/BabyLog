@@ -292,13 +292,32 @@ private:
             DispatchButtonEvent(UiPageEventType::NavUp);
         });
 
+        // Long-press UP opens/closes the Settings menu (toggles between the
+        // BabyLog page and the Settings page).
+        up_button_.OnLongPress([this]() {
+            if (display_ == nullptr) {
+                return;
+            }
+            const UiPageId active = display_->GetActivePageId();
+            const UiPageId next = (active == UiPageId::Settings) ? UiPageId::BabyLog
+                                                                 : UiPageId::Settings;
+            display_->SwitchPage(next);
+            display_->RequestUrgentRefresh();
+        });
+
         down_button_.OnPressDown([this]() {
             DispatchButtonEvent(UiPageEventType::NavDown);
         });
 
-        // Short click confirm: confirm/activate the selected BabyLog column.
+        // Short click confirm: confirm/activate the selected BabyLog column,
+        // or activate the selected Settings item. If a Settings item requested
+        // a "back" navigation, switch to the BabyLog page.
         confirm_button_.OnClick([this]() {
             DispatchButtonEvent(UiPageEventType::ConfirmClick);
+            if (display_ != nullptr && display_->ConsumeActivePageBackRequest()) {
+                display_->SwitchPage(UiPageId::BabyLog);
+                display_->RequestUrgentRefresh();
+            }
         });
 
         // Long-press confirm (BOOT): start push-to-talk voice input. The

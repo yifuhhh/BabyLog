@@ -23,6 +23,12 @@ CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 
 CONFIG_SR_WN_WN9_NIHAOXIAOZHI_TTS=y
 
+# Offline command recognition — Chinese + English MultiNet7 (both models are
+# packaged into the model partition so the language can be switched at runtime
+# from the Settings menu).
+CONFIG_SR_MN_CN_MULTINET7_QUANT=y
+CONFIG_SR_MN_EN_MULTINET7_QUANT=y
+
 CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
 
 CONFIG_USB_HOST_CONTROL_TRANSFER_MAX_SIZE=1536

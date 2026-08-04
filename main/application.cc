@@ -2,6 +2,7 @@
 
 #include "board.h"
 #include "display.h"
+#include "settings.h"
 #include "wake_words/esp_command_recognizer.h"
 
 #include <esp_log.h>
@@ -10,6 +11,8 @@
 namespace {
 
 constexpr char kTag[] = "Application";
+constexpr char kLangNamespace[] = "babylog";
+constexpr char kLangKey[] = "lang";
 
 }  // namespace
 
@@ -52,6 +55,19 @@ void Application::Initialize() {
         Application::GetInstance().OnCommandDetected(command);
     });
     audio_service_.SetWakeWord(std::move(recognizer));
+
+    // Load persisted display/recognition language and apply it to the
+    // recognizer before the first push-to-talk session.
+    {
+        Settings s(kLangNamespace, false);
+        std::string lang = s.GetString(kLangKey, "cn");
+        if (lang != "cn" && lang != "en") {
+            lang = "cn";
+        }
+        language_ = lang;
+        audio_service_.SetWakeWordLanguage(language_);
+        ESP_LOGI(kTag, "Language: %s", language_.c_str());
+    }
 
     Display* display = board.GetDisplay();
     if (display != nullptr) {
@@ -134,4 +150,18 @@ void Application::OnCommandDetected(const std::string& command) {
 
     // One-shot: stop listening after a command is recognized.
     StopListening();
+}
+
+void Application::SetLanguage(const std::string& lang) {
+    std::string normalized = (lang == "en") ? "en" : "cn";
+    if (normalized == language_) {
+        return;
+    }
+    language_ = normalized;
+
+    Settings s(kLangNamespace, true);
+    s.SetString(kLangKey, language_);
+
+    audio_service_.SetWakeWordLanguage(language_);
+    ESP_LOGI(kTag, "Language set to %s", language_.c_str());
 }

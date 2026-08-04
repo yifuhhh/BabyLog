@@ -12,6 +12,7 @@
 
 #include <lvgl.h>
 
+#include "application.h"
 #include "display.h"
 
 // C accessors from board
@@ -111,7 +112,6 @@ void BabyLogPage::Build() {
         const char* titles_cn[] = {"喂养", "排泄", "睡眠"};
         const char* titles_en[] = {"Feeding", "Excreting", "Sleeping"};
         CreateColumnHeader(column_containers_[i], i, titles_cn[i], titles_en[i]);
-        
         // Scrollable content area — flex column so entry items auto-stack
         // vertically and the container scrolls when content overflows.
         column_scrolls_[i] = lv_obj_create(column_containers_[i]);
@@ -129,8 +129,6 @@ void BabyLogPage::Build() {
 }
 
 void BabyLogPage::CreateColumnHeader(lv_obj_t* parent, int col_index, const char* title_cn, const char* title_en) {
-    uint32_t col_color = GetColumnColor(col_index);
-    
     // Header background — grey for unselected, column color when active
     column_headers_[col_index] = lv_obj_create(parent);
     lv_obj_set_size(column_headers_[col_index], lv_pct(100), 28);
@@ -139,12 +137,28 @@ void BabyLogPage::CreateColumnHeader(lv_obj_t* parent, int col_index, const char
     lv_obj_set_style_border_width(column_headers_[col_index], 0, 0);
     lv_obj_set_style_radius(column_headers_[col_index], 4, 0);
     
-    // Chinese title
+    // Title (Chinese by default; English when the language setting is "en").
+    const bool en = (Application::GetInstance().GetLanguage() == "en");
     lv_obj_t* label_cn = lv_label_create(column_headers_[col_index]);
-    lv_label_set_text(label_cn, title_cn);
+    lv_label_set_text(label_cn, en ? title_en : title_cn);
     lv_obj_set_style_text_font(label_cn, &SourceHanSansSC_Medium_slim, 0);
     lv_obj_set_style_text_color(label_cn, lv_color_make(0xFF, 0xFF, 0xFF), 0);
     lv_obj_center(label_cn);
+}
+
+void BabyLogPage::UpdateColumnHeaders() {
+    static const char* titles_cn[] = {"喂养", "排泄", "睡眠"};
+    static const char* titles_en[] = {"Feeding", "Excreting", "Sleeping"};
+    const bool en = (Application::GetInstance().GetLanguage() == "en");
+    for (int i = 0; i < kNumColumns; ++i) {
+        if (column_headers_[i] == nullptr) {
+            continue;
+        }
+        lv_obj_t* label = lv_obj_get_child(column_headers_[i], 0);
+        if (label != nullptr) {
+            lv_label_set_text(label, en ? titles_en[i] : titles_cn[i]);
+        }
+    }
 }
 
 void BabyLogPage::CreateEntryItem(lv_obj_t* parent, const BabyLogEntry& entry, int index) {
@@ -175,6 +189,7 @@ void BabyLogPage::CreateEntryItem(lv_obj_t* parent, const BabyLogEntry& entry, i
 
 void BabyLogPage::OnShow() {
     ESP_LOGI(kTag, "BabyLog page shown");
+    UpdateColumnHeaders();
     RenderPage();
 }
 

@@ -12,6 +12,8 @@ const char* UiPageIdName(UiPageId id) {
             return "FactoryTest";
         case UiPageId::BabyLog:
             return "BabyLog";
+        case UiPageId::Settings:
+            return "Settings";
         default:
             return "Unknown";
     }

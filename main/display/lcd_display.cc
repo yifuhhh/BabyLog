@@ -2,6 +2,7 @@
 
 #include "lvgl_theme.h"
 #include "pages/babylog/babylog_page.h"
+#include "pages/settings/settings_page.h"
 #include "settings.h"
 
 #include <esp_log.h>
@@ -141,6 +142,15 @@ void LcdDisplay::DispatchPageEvent(const UiPageEvent& e, bool only_active) {
     page_registry_.Dispatch(e, only_active);
 }
 
+bool LcdDisplay::ConsumeActivePageBackRequest() {
+    DisplayLockGuard lock(this);
+    IUiPage* page = page_registry_.Active();
+    if (page == nullptr) {
+        return false;
+    }
+    return page->ConsumeBackRequest();
+}
+
 void LcdDisplay::SetupUI() {
     DisplayLockGuard lock(this);
     if (ui_setup_done_) {
@@ -150,6 +160,12 @@ void LcdDisplay::SetupUI() {
     auto babylog_page = std::make_unique<BabyLogPage>();
     if (!RegisterPageLocked(std::move(babylog_page))) {
         ESP_LOGW(kTag, "Failed to register BabyLog page");
+        return;
+    }
+
+    auto settings_page = std::make_unique<SettingsPage>();
+    if (!RegisterPageLocked(std::move(settings_page))) {
+        ESP_LOGW(kTag, "Failed to register Settings page");
         return;
     }
 

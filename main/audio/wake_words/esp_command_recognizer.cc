@@ -10,11 +10,11 @@
 
 #define TAG "CmdRecognizer"
 
-// Baby-care commands. `pinyin` is registered with Chinese MultiNet7 (which
-// takes toneless space-separated pinyin); `phrase` is the Chinese text handed
-// to BabyLogPage::RecognizeIntent (奶/水 -> feeding, 尿布/臭臭 -> excreting,
+// Chinese baby-care commands. `text` is toneless space-separated pinyin
+// registered with Chinese MultiNet7; `phrase` is the Chinese text handed to
+// BabyLogPage::RecognizeIntent (奶/水 -> feeding, 尿布/臭臭 -> excreting,
 // 睡/醒 -> sleeping).
-const EspCommandRecognizer::CommandDef EspCommandRecognizer::kCommands[] = {
+const EspCommandRecognizer::CommandDef EspCommandRecognizer::kCommandsCN[] = {
     {1, "wei nai",      "喂奶"},
     {2, "he shui",      "喝水"},
     {3, "chi fu shi",   "吃辅食"},
@@ -24,15 +24,89 @@ const EspCommandRecognizer::CommandDef EspCommandRecognizer::kCommands[] = {
     {7, "shui xing le", "睡醒了"},
 };
 
+// English baby-care commands. `text` is space-separated lowercase English
+// words registered with English MultiNet7; `phrase` is handed to
+// BabyLogPage::RecognizeIntent, which matches the existing English keywords
+// (milk/feed/water/food/diaper/poop/sleep/wake/...).
+const EspCommandRecognizer::CommandDef EspCommandRecognizer::kCommandsEN[] = {
+    {1, "feed milk",    "feed milk"},
+    {2, "drink water",  "drink water"},
+    {3, "eat food",     "eat food"},
+    {4, "change diaper","change diaper"},
+    {5, "poop",         "poop"},
+    {6, "go sleep",     "go sleep"},
+    {7, "wake up",      "wake up"},
+};
+
 EspCommandRecognizer::~EspCommandRecognizer() {
-    if (mn_data_ != nullptr && mn_iface_ != nullptr) {
-        mn_iface_->destroy(mn_data_);
-        mn_data_ = nullptr;
-    }
+    auto destroy_slot = [](ModelSlot& s) {
+        if (s.data != nullptr && s.iface != nullptr) {
+            s.iface->destroy(s.data);
+            s.data = nullptr;
+        }
+        s.ready = false;
+    };
+    destroy_slot(cn_);
+    destroy_slot(en_);
     esp_mn_commands_free();
     if (owns_models_ && models_ != nullptr) {
         esp_srmodel_deinit(models_);
     }
+}
+
+// Bake the slot's command vocabulary into its model data. esp-sr keeps a
+// single global speech-command staging list (esp_mn_root) bound to one model
+// at a time, so we (re)alloc + repopulate + update on every activation.
+void EspCommandRecognizer::RegisterCommands(const ModelSlot& slot) {
+    if (!slot.ready || slot.iface == nullptr || slot.data == nullptr) {
+        return;
+    }
+    esp_mn_commands_alloc(slot.iface, slot.data);
+    for (size_t i = 0; i < slot.command_count; ++i) {
+        esp_err_t ret = esp_mn_commands_add(slot.commands[i].id, slot.commands[i].text);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to add command '%s' (%s) (err=%d)",
+                     slot.commands[i].phrase, slot.commands[i].text, ret);
+        }
+    }
+    esp_mn_error_t* err = esp_mn_commands_update();
+    if (err != nullptr) {
+        ESP_LOGW(TAG, "Some MultiNet commands for %s could not be parsed", slot.name);
+    }
+}
+
+bool EspCommandRecognizer::InitSlot(ModelSlot& slot, srmodel_list_t* models,
+                                    const char* keyword, const CommandDef* cmds, size_t cmd_count) {
+    slot.commands = cmds;
+    slot.command_count = cmd_count;
+
+    char* model_name = esp_srmodel_filter(models, ESP_MN_PREFIX, keyword);
+    if (model_name == nullptr) {
+        ESP_LOGW(TAG, "No MultiNet model for keyword '%s'", keyword);
+        return false;
+    }
+    std::strncpy(slot.name, model_name, sizeof(slot.name) - 1);
+
+    slot.iface = esp_mn_handle_from_name(model_name);
+    if (slot.iface == nullptr) {
+        ESP_LOGE(TAG, "No MultiNet interface for %s", model_name);
+        return false;
+    }
+
+    slot.data = slot.iface->create(model_name, kCommandTimeoutMs);
+    if (slot.data == nullptr) {
+        ESP_LOGE(TAG, "Failed to create MultiNet model %s", model_name);
+        slot.iface = nullptr;
+        return false;
+    }
+
+    slot.ready = true;
+    ESP_LOGI(TAG, "MultiNet slot '%s' ready: commands=%zu", model_name, cmd_count);
+    return true;
+}
+
+const EspCommandRecognizer::ModelSlot& EspCommandRecognizer::ActiveSlot() const {
+    return (active_lang_ == "en" && en_.ready) ? en_ : cn_;
 }
 
 bool EspCommandRecognizer::Initialize(AudioCodec* codec, srmodel_list_t* models_list) {
@@ -51,45 +125,51 @@ bool EspCommandRecognizer::Initialize(AudioCodec* codec, srmodel_list_t* models_
         return false;
     }
 
-    char* model_name = esp_srmodel_filter(models_, ESP_MN_PREFIX, nullptr);
-    if (model_name == nullptr) {
-        ESP_LOGE(TAG, "No MultiNet model found (enable CONFIG_SR_MN_CN_MULTINET7_QUANT)");
+    InitSlot(cn_, models_, ESP_MN_CHINESE, kCommandsCN,
+             sizeof(kCommandsCN) / sizeof(kCommandsCN[0]));
+    InitSlot(en_, models_, ESP_MN_ENGLISH, kCommandsEN,
+             sizeof(kCommandsEN) / sizeof(kCommandsEN[0]));
+
+    if (!cn_.ready && !en_.ready) {
+        ESP_LOGE(TAG, "No MultiNet model available (enable CONFIG_SR_MN_CN_MULTINET7_QUANT)");
         return false;
     }
 
-    mn_iface_ = esp_mn_handle_from_name(model_name);
-    if (mn_iface_ == nullptr) {
-        ESP_LOGE(TAG, "No MultiNet interface for %s", model_name);
-        return false;
+    if (active_lang_ == "en" && !en_.ready) {
+        active_lang_ = "cn";
     }
+    RegisterCommands(ActiveSlot());
 
-    mn_data_ = mn_iface_->create(model_name, kCommandTimeoutMs);
-    if (mn_data_ == nullptr) {
-        ESP_LOGE(TAG, "Failed to create MultiNet model %s", model_name);
-        return false;
-    }
-
-    esp_mn_commands_alloc(mn_iface_, mn_data_);
-    for (const auto& cmd : kCommands) {
-        esp_err_t ret = esp_mn_commands_add(cmd.id, cmd.pinyin);
-        if (ret != ESP_OK) {
-            ESP_LOGE(TAG, "Failed to add command '%s' (%s) (err=%d)", cmd.phrase, cmd.pinyin, ret);
-        }
-    }
-    esp_mn_error_t* err = esp_mn_commands_update();
-    if (err != nullptr) {
-        ESP_LOGE(TAG, "Some MultiNet commands could not be parsed");
-    }
-
-    int chunk = mn_iface_->get_samp_chunksize(mn_data_);
-    int rate = mn_iface_->get_samp_rate(mn_data_);
-    ESP_LOGI(TAG, "MultiNet '%s' ready: rate=%d chunk=%d commands=%zu",
-             model_name, rate, chunk, sizeof(kCommands) / sizeof(kCommands[0]));
+    const ModelSlot& s = ActiveSlot();
+    int chunk = s.iface->get_samp_chunksize(s.data);
+    int rate = s.iface->get_samp_rate(s.data);
+    ESP_LOGI(TAG, "Recognizer ready: active=%s rate=%d chunk=%d",
+             active_lang_.c_str(), rate, chunk);
     return true;
 }
 
 void EspCommandRecognizer::OnWakeWordDetected(std::function<void(const std::string&)> callback) {
     callback_ = std::move(callback);
+}
+
+void EspCommandRecognizer::SetLanguage(const std::string& lang) {
+    std::string want = (lang == "en") ? "en" : "cn";
+    if (want == "en" && !en_.ready) {
+        ESP_LOGW(TAG, "English model not available, keeping Chinese");
+        want = "cn";
+    }
+    if (want == active_lang_) {
+        return;
+    }
+    active_lang_ = want;
+    std::lock_guard<std::mutex> lock(buffer_mutex_);
+    buffer_.clear();
+    const ModelSlot& s = ActiveSlot();
+    if (s.iface && s.data) {
+        s.iface->clean(s.data);
+    }
+    RegisterCommands(s);
+    ESP_LOGI(TAG, "Active language -> %s", active_lang_.c_str());
 }
 
 void EspCommandRecognizer::Start() {
@@ -100,13 +180,15 @@ void EspCommandRecognizer::Stop() {
     running_ = false;
     std::lock_guard<std::mutex> lock(buffer_mutex_);
     buffer_.clear();
-    if (mn_data_ != nullptr && mn_iface_ != nullptr) {
-        mn_iface_->clean(mn_data_);
+    const ModelSlot& s = ActiveSlot();
+    if (s.iface != nullptr && s.data != nullptr) {
+        s.iface->clean(s.data);
     }
 }
 
 void EspCommandRecognizer::Feed(const std::vector<int16_t>& data) {
-    if (mn_data_ == nullptr) {
+    const ModelSlot& slot = ActiveSlot();
+    if (slot.iface == nullptr || slot.data == nullptr) {
         return;
     }
 
@@ -127,19 +209,19 @@ void EspCommandRecognizer::Feed(const std::vector<int16_t>& data) {
             buffer_.insert(buffer_.end(), data.begin(), data.end());
         }
 
-        int chunk = mn_iface_->get_samp_chunksize(mn_data_);
+        int chunk = slot.iface->get_samp_chunksize(slot.data);
         while (static_cast<int>(buffer_.size()) >= chunk) {
-            esp_mn_state_t state = mn_iface_->detect(mn_data_, buffer_.data());
+            esp_mn_state_t state = slot.iface->detect(slot.data, buffer_.data());
             if (state == ESP_MN_STATE_DETECTED) {
-                esp_mn_results_t* res = mn_iface_->get_results(mn_data_);
+                esp_mn_results_t* res = slot.iface->get_results(slot.data);
                 if (res != nullptr && res->num > 0) {
-                    // Map the recognized command id back to the Chinese phrase
-                    // (esp_mn_commands_get_string would return the pinyin we
-                    // registered, which BabyLogPage cannot keyword-match).
+                    // Map the recognized command id back to the phrase
+                    // (esp_mn_commands_get_string would return the registered
+                    // text, which BabyLogPage cannot keyword-match).
                     int cid = res->command_id[0];
-                    for (const auto& cmd : kCommands) {
-                        if (cmd.id == cid) {
-                            detected = cmd.phrase;
+                    for (size_t i = 0; i < slot.command_count; ++i) {
+                        if (slot.commands[i].id == cid) {
+                            detected = slot.commands[i].phrase;
                             break;
                         }
                     }
@@ -148,14 +230,14 @@ void EspCommandRecognizer::Feed(const std::vector<int16_t>& data) {
                 }
                 got_result = true;
                 running_ = false;
-                mn_iface_->clean(mn_data_);
+                slot.iface->clean(slot.data);
                 buffer_.clear();
                 break;
             } else if (state == ESP_MN_STATE_TIMEOUT) {
                 ESP_LOGI(TAG, "Command recognition timed out");
                 got_result = true;
                 running_ = false;
-                mn_iface_->clean(mn_data_);
+                slot.iface->clean(slot.data);
                 buffer_.clear();
                 break;
             }
@@ -169,8 +251,9 @@ void EspCommandRecognizer::Feed(const std::vector<int16_t>& data) {
 }
 
 size_t EspCommandRecognizer::GetFeedSize() {
-    if (mn_data_ == nullptr || mn_iface_ == nullptr) {
+    const ModelSlot& slot = ActiveSlot();
+    if (slot.iface == nullptr || slot.data == nullptr) {
         return 0;
     }
-    return static_cast<size_t>(mn_iface_->get_samp_chunksize(mn_data_));
+    return static_cast<size_t>(slot.iface->get_samp_chunksize(slot.data));
 }

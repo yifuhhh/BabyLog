@@ -10,6 +10,7 @@
 enum class UiPageId : uint8_t {
     FactoryTest = 0,
     BabyLog = 1,
+    Settings = 2,
 };
 
 enum class UiPageEventType : uint8_t {
@@ -50,6 +51,10 @@ public:
     }
     virtual UiRefreshHint ConsumeRefreshHint() { return UiRefreshHint::None; }
     virtual void OnThemeChanged(Theme* theme) { (void)theme; }
+    // Pages that can request a navigtion "back" (e.g. Settings → BabyLog)
+    // override this to return true once; the board consumes it and switches
+    // to the previous page.
+    virtual bool ConsumeBackRequest() { return false; }
 };
 
 #endif  // UI_PAGE_H

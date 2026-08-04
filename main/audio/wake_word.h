@@ -21,6 +21,9 @@ public:
     virtual void EncodeWakeWordData() = 0;
     virtual bool GetWakeWordOpus(std::vector<uint8_t>& opus) = 0;
     virtual const std::string& GetLastDetectedWakeWord() const = 0;
+    // Select the active recognition language (e.g. "cn"/"en"). Default no-op
+    // for recognizers that only support one language.
+    virtual void SetLanguage(const std::string& lang) { (void)lang; }
 };
 
 #endif

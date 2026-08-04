@@ -13,6 +13,7 @@ set(SOURCES
     "display/lcd_display.cc"
     "display/ui_page_registry.cc"
     "display/pages/babylog/babylog_page.cc"
+    "display/pages/settings/settings_page.cc"
     "display/lvgl_display/lvgl_display.cc"
     "display/lvgl_display/lvgl_theme.cc"
     "display/lvgl_display/lvgl_font.cc"

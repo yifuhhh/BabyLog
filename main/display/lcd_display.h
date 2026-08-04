@@ -40,6 +40,9 @@ public:
     bool SwitchPage(UiPageId id);
     UiPageId GetActivePageId() const;
     void DispatchPageEvent(const UiPageEvent& e, bool only_active = true);
+    // Ask the active page if it requested a "back" navigation; returns true
+    // (and clears the request) when it did.
+    bool ConsumeActivePageBackRequest();
 };
 
 #endif  // LCD_DISPLAY_H

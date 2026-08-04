@@ -14,7 +14,8 @@ An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sl
 ## Features
 
 - **3-column baby log** — Feeding (喂奶), Excreting (排泄), Sleeping (睡眠) — displayed on e-paper with timestamps
-- **Offline voice command recognition** — Long-press BOOT to start push-to-talk; MultiNet7 (Chinese) recognizes 7 commands via pinyin, no cloud/WiFi required
+- **Bilingual (Chinese/English)** — Settings menu (long-press UP) toggles display language and voice recognition language; choice persists in NVS
+- **Offline voice command recognition** — Long-press BOOT to start push-to-talk; MultiNet7 recognizes 7 commands in the active language, no cloud/WiFi required
 - **Button navigation** — UP/DOWN to switch active column, short-click BOOT to confirm column selection
 - **Auto-stacking entries** — LVGL flex column layout with CJK font (SourceHanSansSC)
 - **Power optimization** — Event-driven e-ink refresh (on button press, voice input, or every 1 hour), automatic light sleep via ESP-IDF PM, WiFi/Bluetooth off
@@ -27,6 +28,10 @@ An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sl
 
 ## Voice Commands
 
+Both Chinese (pinyin) and English phrase sets are recognized. The active set follows the language setting in the Settings menu.
+
+### Chinese (pinyin)
+
 | Pinyin | Chinese | Category |
 |--------|---------|----------|
 | wei nai | 喂奶 | Feeding |
@@ -36,6 +41,25 @@ An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sl
 | la chou chou | 拉臭臭 | Excreting |
 | shui jiao | 睡觉 | Sleeping |
 | shui xing le | 睡醒了 | Sleeping |
+
+### English
+
+| Phrase | Category |
+|--------|----------|
+| feed milk | Feeding |
+| drink water | Feeding |
+| eat food | Feeding |
+| change diaper | Excreting |
+| poop | Excreting |
+| go sleep | Sleeping |
+| wake up | Sleeping |
+
+## Settings Menu
+
+Long-press the **UP** button (≈1s) to open the Settings menu. Use UP/DOWN to navigate and BOOT to select.
+
+- **Language** — toggles between `中文` (Chinese) and `English`. Changes the column header labels and the voice command language immediately; persisted across reboots in NVS.
+- **Back** — returns to the BabyLog page (also reachable by switching the active item to Back and pressing BOOT).
 
 ## Build & Flash
 
@@ -56,12 +80,15 @@ idf.py -p /dev/cu.usbmodem21101 flash
 ### Key Configuration
 
 - `CONFIG_SR_MN_CN_MULTINET7_QUANT=y` — enables Chinese MultiNet7 command recognition
+- `CONFIG_SR_MN_EN_MULTINET7_QUANT=y` — enables English MultiNet7 command recognition (both models are packaged so language can be switched at runtime)
 - `CONFIG_BOARD_TYPE_BABYLOG_S3_EPAPER_4_2=y` — board selection
 - `CONFIG_PM_ENABLE=y` — enables ESP-IDF power management for automatic light sleep
 - `CONFIG_FREERTOS_USE_TICKLESS_IDLE=y` — tickless idle for lower power consumption
-- Partition table: `partitions/v2/16m.csv` — includes a 4MB `model` partition (SPIFFS) for esp-sr models
+- Partition table: `partitions/v2/16m.csv` — includes a 6MB `model` partition (SPIFFS) for esp-sr models (fits both Chinese and English MultiNet7 models)
 
-> **Note**: Running `idf.py set-target esp32s3` resets sdkconfig. After reconfigure, verify `CONFIG_SR_MN_CN_MULTINET7_QUANT=y` and PM settings are still set.
+> **Note**: Running `idf.py set-target esp32s3` resets sdkconfig. After reconfigure, verify `CONFIG_SR_MN_CN_MULTINET7_QUANT=y`, `CONFIG_SR_MN_EN_MULTINET7_QUANT=y`, and PM settings are still set.
+
+> **Partition table changes require a full erase**: After changing the partition layout (e.g. expanding the model partition), flash with `idf.py erase-flash` followed by `idf.py flash` to avoid stale data.
 
 ## Project Structure
 
@@ -71,13 +98,14 @@ main/
 ├── audio/
 │   ├── audio_service.cc/h    — Audio pipeline, wake-word feed
 │   └── wake_words/
-│       └── esp_command_recognizer.cc/h  — Offline MultiNet7 command recognizer
+│       └── esp_command_recognizer.cc/h  — Offline MultiNet7 command recognizer (CN+EN dual model)
 ├── boards/
 │   ├── babylog-s3-epaper-4.2/          — Board config, button wiring, display
 │   └── babylog/                        — NFC driver
 ├── display/
 │   ├── lcd_display.cc/h               — Display setup, page registry
-│   └── pages/babylog/                  — BabyLog 3-column page UI
+│   ├── pages/babylog/                  — BabyLog 3-column page UI (language-aware headers)
+│   └── pages/settings/                 — Settings menu (language toggle)
 └── components/78__xiaozhi-fonts/       — Icon & CJK fonts
 ```
 

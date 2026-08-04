@@ -106,6 +106,10 @@ public:
     // Install a wake-word/command recognizer implementation. Use this instead
     // of SetModelsList when Application owns the recognizer instance.
     void SetWakeWord(std::unique_ptr<WakeWord> wake_word);
+    // Forward a language change to the installed recognizer.
+    void SetWakeWordLanguage(const std::string& lang) {
+        if (wake_word_) wake_word_->SetLanguage(lang);
+    }
 
     bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, bool wait = false);
     std::unique_ptr<AudioStreamPacket> PopPacketFromSendQueue();
