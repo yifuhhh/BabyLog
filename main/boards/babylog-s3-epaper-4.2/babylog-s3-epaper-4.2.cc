@@ -538,6 +538,13 @@ private:
     void DoPowerOff() {
         power_off_pending_ = false;
         ESP_LOGI(kTag, "Powering off...");
+        // Clear the screen to white before cutting power so no ghost image
+        // remains on the e-paper while the device is off.
+        if (display_ != nullptr) {
+            display_->DrawTexts({}, /*clear=*/true);
+            // Wait for the refresh to finish before powering off.
+            vTaskDelay(pdMS_TO_TICKS(2000));
+        }
         if (power_) {
             power_->VbatPowerOff();
         }
