@@ -4,6 +4,7 @@
 #include <esp_adc/adc_cali_scheme.h>
 #include <esp_adc/adc_oneshot.h>
 #include <esp_log.h>
+#include <esp_sleep.h>
 #include <esp_timer.h>
 #include <sys/time.h>
 #include <time.h>
@@ -545,9 +546,17 @@ private:
             // Wait for the refresh to finish before powering off.
             vTaskDelay(pdMS_TO_TICKS(2000));
         }
+        // Cut VBAT power (GPIO17 LOW, held through sleep).
         if (power_) {
             power_->VbatPowerOff();
         }
+        // The ESP32 may still be alive if USB-powered. Enter deep sleep with
+        // GPIO18 (DOWN button / power button) as the wake source so that
+        // pressing DOWN reboots the device and re-enables VBAT power via
+        // InitializePower() → VbatPowerOn().
+        esp_sleep_enable_ext0_wakeup(VBAT_PWR_GPIO, 0);  // Wake on LOW (button press)
+        esp_deep_sleep_start();
+        // Device wakes here only if USB-powered; it reboots from reset.
     }
 };
 
