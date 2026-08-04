@@ -3,16 +3,29 @@
 #include "board.h"
 #include "display.h"
 #include "settings.h"
+#include "ssid_manager.h"
 #include "wake_words/esp_command_recognizer.h"
+#include "wifi_manager.h"
 
 #include <esp_log.h>
 #include <esp_pm.h>
+#include <esp_sntp.h>
+#include <atomic>
 
 namespace {
 
 constexpr char kTag[] = "Application";
 constexpr char kLangNamespace[] = "babylog";
 constexpr char kLangKey[] = "lang";
+constexpr char kSetupKey[] = "setup_done";
+
+std::atomic<bool> g_wifi_connected{false};
+bool g_sntp_started = false;
+
+void SntpSyncCallback(struct timeval* /*tv*/) {
+    ESP_LOGI(kTag, "SNTP time sync received, updating RTC");
+    Board::GetInstance().SyncRtcFromSystem();
+}
 
 }  // namespace
 
@@ -68,6 +81,11 @@ void Application::Initialize() {
         audio_service_.SetWakeWordLanguage(language_);
         ESP_LOGI(kTag, "Language: %s", language_.c_str());
     }
+
+    // Initialize WiFi (driver + event loop). The Welcome page starts the
+    // config AP on first boot; on subsequent boots we connect as a station
+    // if credentials were previously saved.
+    InitWifi();
 
     Display* display = board.GetDisplay();
     if (display != nullptr) {
@@ -164,4 +182,94 @@ void Application::SetLanguage(const std::string& lang) {
 
     audio_service_.SetWakeWordLanguage(language_);
     ESP_LOGI(kTag, "Language set to %s", language_.c_str());
+}
+
+bool Application::IsFirstBoot() const {
+    Settings s(kLangNamespace, false);
+    return !s.GetBool(kSetupKey, false);
+}
+
+void Application::MarkSetupDone() {
+    Settings s(kLangNamespace, true);
+    s.SetBool(kSetupKey, true);
+    ESP_LOGI(kTag, "First-boot setup marked complete");
+}
+
+void Application::InitWifi() {
+    auto& wifi = WifiManager::GetInstance();
+    WifiManagerConfig config;
+    config.ssid_prefix = "BabyLog";
+    config.language = (language_ == "en") ? "en-US" : "zh-CN";
+    wifi.Initialize(config);
+    wifi.SetEventCallback([this](WifiEvent e) {
+        if (e == WifiEvent::Connected) {
+            g_wifi_connected.store(true, std::memory_order_release);
+            StartSntp();
+        } else if (e == WifiEvent::Disconnected) {
+            g_wifi_connected.store(false, std::memory_order_release);
+        } else if (e == WifiEvent::ConfigModeExit) {
+            // Config AP was stopped (user submitted WiFi credentials via web
+            // portal and the done page triggered /exit).  Start station mode
+            // to connect using the freshly saved credentials.
+            const auto& ssids = SsidManager::GetInstance().GetSsidList();
+            if (!ssids.empty()) {
+                ESP_LOGI(kTag, "Config AP exited, starting station (SSID: %s)",
+                         ssids[0].ssid.c_str());
+                WifiManager::GetInstance().StartStation();
+            }
+        }
+    });
+
+    // On subsequent boots (setup already done), auto-connect as station if
+    // credentials were saved during the Welcome page WiFi config.
+    if (!IsFirstBoot()) {
+        const auto& ssids = SsidManager::GetInstance().GetSsidList();
+        if (!ssids.empty()) {
+            ESP_LOGI(kTag, "Starting WiFi station (saved SSID: %s)", ssids[0].ssid.c_str());
+            wifi.StartStation();
+        }
+    }
+}
+
+void Application::StartWifiConfigAp() {
+    g_wifi_connected.store(false, std::memory_order_release);
+    auto& wifi = WifiManager::GetInstance();
+    if (!wifi.IsInitialized()) {
+        ESP_LOGW(kTag, "WiFi not initialized, cannot start config AP");
+        return;
+    }
+    wifi.StartConfigAp();
+    ESP_LOGI(kTag, "WiFi config AP started: %s", wifi.GetApSsid().c_str());
+}
+
+void Application::StopWifiConfigAp() {
+    WifiManager::GetInstance().StopConfigAp();
+}
+
+bool Application::IsWifiConnected() const {
+    return g_wifi_connected.load(std::memory_order_acquire);
+}
+
+std::string Application::GetApSsid() const {
+    return WifiManager::GetInstance().GetApSsid();
+}
+
+std::string Application::GetApWebUrl() const {
+    return WifiManager::GetInstance().GetApWebUrl();
+}
+
+void Application::StartSntp() {
+    if (g_sntp_started) {
+        return;
+    }
+    g_sntp_started = true;
+
+    esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
+    esp_sntp_setservername(0, "pool.ntp.org");
+    esp_sntp_setservername(1, "time.nist.gov");
+    esp_sntp_set_sync_interval(24 * 60 * 60 * 1000);  // 24 hours
+    sntp_set_time_sync_notification_cb(&SntpSyncCallback);
+    esp_sntp_init();
+
+    ESP_LOGI(kTag, "SNTP started (pool.ntp.org, 24h interval)");
 }

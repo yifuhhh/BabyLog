@@ -16,7 +16,11 @@ An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sl
 - **3-column baby log** — Feeding (喂奶), Excreting (排泄), Sleeping (睡眠) — displayed on e-paper with timestamps
 - **Bilingual (Chinese/English)** — Settings menu (long-press UP) toggles display language and voice recognition language; choice persists in NVS
 - **Offline voice command recognition** — Long-press BOOT to start push-to-talk; MultiNet7 recognizes natural phrases in the active language (7 Chinese, 18 English variants), no cloud/WiFi required
+- **Welcome page (first boot)** — QR code WiFi setup: scan the on-screen QR code with a phone, connect, and the device auto-detects the connection. Language selection also on first boot.
+- **NTP time sync** — When WiFi is connected, the system clock synchronizes with `pool.ntp.org` / `time.nist.gov` every 24 hours and updates the PCF8563 RTC. Date/time display follows the active language (Chinese: `年月日`, English: `Mon DD YYYY`).
+- **Entry persistence** — BabyLog entries are saved to NVS flash and restored after reboot, so logged data is never lost.
 - **Button navigation** — UP/DOWN to switch active column, short-click BOOT to confirm column selection
+- **Power off** — Long-press DOWN (≈1s) shows a confirmation message; press BOOT (HOME) to power off, or any other button to cancel. When the device is off, press HOME to power on.
 - **Auto-stacking entries** — LVGL flex column layout with CJK font (SourceHanSansSC)
 - **Power optimization** — Event-driven e-ink refresh (on button press, voice input, or every 1 hour), automatic light sleep via ESP-IDF PM, WiFi/Bluetooth off
 - **Smart LED control** — Active-LOW LED on GPIO3 with software PWM:
@@ -61,6 +65,7 @@ Multiple natural phrasings are recognized per category. The display normalizes e
 Long-press the **UP** button (≈1s) to open the Settings menu. Use UP/DOWN to navigate and BOOT to select.
 
 - **Language** — toggles between `中文` (Chinese) and `English`. Changes the column header labels and the voice command language immediately; persisted across reboots in NVS.
+- **Reset WiFi** — re-enters the WiFi setup flow (QR code on screen) without affecting the language setting. Useful for changing networks after the first boot.
 - **Back** — returns to the BabyLog page (also reachable by switching the active item to Back and pressing BOOT).
 
 ## Build & Flash
@@ -106,8 +111,9 @@ main/
 │   └── babylog/                        — NFC driver
 ├── display/
 │   ├── lcd_display.cc/h               — Display setup, page registry
-│   ├── pages/babylog/                  — BabyLog 3-column page UI (language-aware headers)
-│   └── pages/settings/                 — Settings menu (language toggle)
+│   ├── pages/babylog/                  — BabyLog 3-column page UI (language-aware headers, NVS persistence)
+│   ├── pages/settings/                 — Settings menu (language toggle, reset WiFi)
+│   └── pages/welcome/                  — Welcome page (first-boot language + QR code WiFi setup)
 └── components/78__xiaozhi-fonts/       — Icon & CJK fonts
 ```
 

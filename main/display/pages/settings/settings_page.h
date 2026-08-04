@@ -8,8 +8,9 @@
 // Settings menu page. Opened by long-pressing the UP button.
 //
 // List items:
-//   0 — Language / 语言 : toggles between 中文 and English (BOOT confirms)
-//   1 — Back / 返回     : returns to the BabyLog page (BOOT confirms)
+//   0 — Language / 语言    : toggles between 中文 and English (BOOT confirms)
+//   1 — Reset WiFi / 重置WiFi : starts WiFi config AP with QR code (BOOT confirms)
+//   2 — Back / 返回        : returns to the BabyLog page (BOOT confirms)
 //
 // UP/DOWN move the selection; BOOT (ConfirmClick) activates the selected item.
 // Long-pressing UP (handled by the board) also exits back to BabyLog.
@@ -27,7 +28,9 @@ public:
     bool ConsumeBackRequest() override;
 
 private:
-    static constexpr int kNumItems = 2;
+    static constexpr int kNumItems = 3;
+    static constexpr int kResetWifiIndex = 1;
+    static constexpr int kBackIndex = 2;
 
     void RefreshLanguageValue();
     void UpdateSelection();

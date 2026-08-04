@@ -11,6 +11,7 @@ enum class UiPageId : uint8_t {
     FactoryTest = 0,
     BabyLog = 1,
     Settings = 2,
+    Welcome = 3,
 };
 
 enum class UiPageEventType : uint8_t {

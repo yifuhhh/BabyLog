@@ -1,6 +1,9 @@
 #include "settings_page.h"
 
 #include <application.h>
+#include <lcd_display.h>
+#include <boards/common/board.h>
+#include <pages/welcome/welcome_page.h>
 
 #include <esp_log.h>
 
@@ -70,7 +73,7 @@ void SettingsPage::Build() {
     lv_obj_set_style_text_font(lang_value_label_, &BUILTIN_TEXT_FONT, 0);
     lv_label_set_text(lang_value_label_, "中文");
 
-    // Item 1 — Back.
+    // Item 1 — Reset WiFi.
     items_[1] = lv_obj_create(screen_);
     lv_obj_set_size(items_[1], 392, kItemH);
     lv_obj_set_pos(items_[1], 4, kItemY0 + kItemH + 6);
@@ -80,8 +83,21 @@ void SettingsPage::Build() {
 
     item_labels_[1] = lv_label_create(items_[1]);
     lv_obj_set_style_text_font(item_labels_[1], &BUILTIN_TEXT_FONT, 0);
-    lv_label_set_text(item_labels_[1], "Back / 返回");
+    lv_label_set_text(item_labels_[1], "Reset WiFi / 重置WiFi");
     lv_obj_center(item_labels_[1]);
+
+    // Item 2 — Back.
+    items_[2] = lv_obj_create(screen_);
+    lv_obj_set_size(items_[2], 392, kItemH);
+    lv_obj_set_pos(items_[2], 4, kItemY0 + 2 * (kItemH + 6));
+    lv_obj_set_style_border_width(items_[2], 0, 0);
+    lv_obj_set_style_radius(items_[2], 4, 0);
+    lv_obj_set_style_pad_all(items_[2], 6, 0);
+
+    item_labels_[2] = lv_label_create(items_[2]);
+    lv_obj_set_style_text_font(item_labels_[2], &BUILTIN_TEXT_FONT, 0);
+    lv_label_set_text(item_labels_[2], "Back / 返回");
+    lv_obj_center(item_labels_[2]);
 
     UpdateSelection();
 }
@@ -89,7 +105,9 @@ void SettingsPage::Build() {
 void SettingsPage::OnShow() {
     ESP_LOGI(kTag, "Settings page shown");
     back_requested_ = false;
+    active_index_ = 0;
     RefreshLanguageValue();
+    UpdateSelection();
 }
 
 void SettingsPage::RefreshLanguageValue() {
@@ -116,6 +134,15 @@ bool SettingsPage::HandleEvent(const UiPageEvent& event) {
                 const std::string cur = Application::GetInstance().GetLanguage();
                 Application::GetInstance().SetLanguage(cur == "en" ? "cn" : "en");
                 RefreshLanguageValue();
+            } else if (active_index_ == kResetWifiIndex) {
+                // Reset WiFi — switch to Welcome page in WiFi-only mode.
+                WelcomePage::SetWifiOnlyMode(true);
+                Display* display = Board::GetInstance().GetDisplay();
+                auto* lcd = static_cast<LcdDisplay*>(display);
+                if (lcd != nullptr) {
+                    lcd->SwitchPage(UiPageId::Welcome);
+                    lcd->RequestUrgentRefresh();
+                }
             } else {
                 // Back.
                 back_requested_ = true;

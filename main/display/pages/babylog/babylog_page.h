@@ -61,6 +61,10 @@ public:
     // Clear all entries
     void ClearAllEntries();
     
+    // Persist entries to NVS flash and load them back on boot.
+    void SaveEntriesToFlash();
+    void LoadEntriesFromFlash();
+    
     // Auto-sort voice text into appropriate category
     BabyLogEntryType AutoSort(const std::string& voice_text);
 
@@ -100,6 +104,7 @@ private:
     lv_obj_t* screen_ = nullptr;
     lv_obj_t* time_label_ = nullptr;
     lv_obj_t* battery_label_ = nullptr;
+    lv_obj_t* wifi_label_ = nullptr;
     lv_obj_t* column_containers_[kNumColumns] = {nullptr};
     lv_obj_t* column_headers_[kNumColumns] = {nullptr};
     lv_obj_t* column_scrolls_[kNumColumns] = {nullptr};

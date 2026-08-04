@@ -7,6 +7,7 @@
 #include <esp_timer.h>
 
 #include <ctime>
+#include "settings.h"
 #include "boards/babylog-s3-epaper-4.2/rtc_pcf8563.h"
 #include "boards/babylog-s3-epaper-4.2/charge_status.h"
 
@@ -60,6 +61,7 @@ bool ContainsKeyword(const std::string& text, const char* const* keywords, size_
 
 BabyLogPage::BabyLogPage()
     : feeding_entries_(), excreting_entries_(), sleeping_entries_() {
+    LoadEntriesFromFlash();
 }
 
 BabyLogPage::~BabyLogPage() {
@@ -91,6 +93,12 @@ void BabyLogPage::Build() {
     lv_obj_set_style_text_font(battery_label_, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(battery_label_, 320, 2);
     lv_label_set_text(battery_label_, "?%");
+    
+    // WiFi status label (left of battery)
+    wifi_label_ = lv_label_create(screen_);
+    lv_obj_set_style_text_font(wifi_label_, &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(wifi_label_, 285, 2);
+    lv_label_set_text(wifi_label_, "");
     
     // Create 3 columns (shifted down by kHeaderH)
     int col_width = 400 / 3;  // ~133 pixels each
@@ -339,6 +347,7 @@ void BabyLogPage::AddEntry(const std::string& voice_text) {
     }
     
     ESP_LOGI(kTag, "Added entry to column %d: %s", static_cast<int>(type), voice_text.c_str());
+    SaveEntriesToFlash();
     RenderPage();
 }
 
@@ -360,7 +369,93 @@ void BabyLogPage::ClearAllEntries() {
     feeding_entries_.clear();
     excreting_entries_.clear();
     sleeping_entries_.clear();
+    SaveEntriesToFlash();
     RenderPage();
+}
+
+// ---- NVS persistence ----
+//
+// Format per entry:  "type|timestamp_ms|time|content"
+// Entries joined with '\n'.  Stored in namespace "babylog_data" under
+// keys "feed", "excr", "sleep".
+
+namespace {
+
+constexpr char kDataNs[]  = "babylog_data";
+constexpr char kKeyFeed[] = "feed";
+constexpr char kKeyExcr[] = "excr";
+constexpr char kKeySleep[] = "sleep";
+
+std::string SerializeEntries(const std::vector<BabyLogEntry>& entries) {
+    std::string out;
+    for (const auto& e : entries) {
+        char typeCh = 'F';
+        if (e.type == BabyLogEntryType::Excreting) typeCh = 'E';
+        else if (e.type == BabyLogEntryType::Sleeping) typeCh = 'S';
+        out += typeCh;
+        out += '|';
+        out += std::to_string(e.timestamp_ms);
+        out += '|';
+        out += e.time;
+        out += '|';
+        // Replace newlines in content to avoid breaking the format
+        std::string content = e.content;
+        std::replace(content.begin(), content.end(), '\n', ' ');
+        out += content;
+        out += '\n';
+    }
+    return out;
+}
+
+std::vector<BabyLogEntry> DeserializeEntries(const std::string& blob) {
+    std::vector<BabyLogEntry> result;
+    size_t pos = 0;
+    while (pos < blob.size()) {
+        size_t eol = blob.find('\n', pos);
+        if (eol == std::string::npos) eol = blob.size();
+        std::string line = blob.substr(pos, eol - pos);
+        pos = eol + 1;
+
+        // Parse: type|timestamp|time|content
+        size_t p1 = line.find('|');
+        if (p1 == std::string::npos) continue;
+        size_t p2 = line.find('|', p1 + 1);
+        if (p2 == std::string::npos) continue;
+        size_t p3 = line.find('|', p2 + 1);
+        if (p3 == std::string::npos) continue;
+
+        char typeCh = line[0];
+        BabyLogEntryType type = BabyLogEntryType::Feeding;
+        if (typeCh == 'E') type = BabyLogEntryType::Excreting;
+        else if (typeCh == 'S') type = BabyLogEntryType::Sleeping;
+
+        uint64_t ts = std::stoull(line.substr(p1 + 1, p2 - p1 - 1));
+        std::string time_str = line.substr(p2 + 1, p3 - p2 - 1);
+        std::string content = line.substr(p3 + 1);
+
+        result.emplace_back(type, content, time_str, ts);
+    }
+    return result;
+}
+
+}  // namespace
+
+void BabyLogPage::SaveEntriesToFlash() {
+    Settings s(kDataNs, true);
+    s.SetString(kKeyFeed,  SerializeEntries(feeding_entries_));
+    s.SetString(kKeyExcr,  SerializeEntries(excreting_entries_));
+    s.SetString(kKeySleep, SerializeEntries(sleeping_entries_));
+    ESP_LOGI(kTag, "Entries saved to flash (feed=%zu excr=%zu sleep=%zu)",
+             feeding_entries_.size(), excreting_entries_.size(), sleeping_entries_.size());
+}
+
+void BabyLogPage::LoadEntriesFromFlash() {
+    Settings s(kDataNs, false);
+    feeding_entries_   = DeserializeEntries(s.GetString(kKeyFeed, ""));
+    excreting_entries_ = DeserializeEntries(s.GetString(kKeyExcr, ""));
+    sleeping_entries_  = DeserializeEntries(s.GetString(kKeySleep, ""));
+    ESP_LOGI(kTag, "Entries loaded from flash (feed=%zu excr=%zu sleep=%zu)",
+             feeding_entries_.size(), excreting_entries_.size(), sleeping_entries_.size());
 }
 
 void BabyLogPage::RenderPage() {
@@ -399,12 +494,17 @@ void BabyLogPage::UpdateHeader() {
     }
 
     // Date/time — use system clock (RTC I2C hangs in light sleep)
-    char time_buf[24] = {0};
+    char time_buf[32] = {0};
     tm timeinfo = {};
     auto now = std::chrono::system_clock::now();
     auto time_t_now = std::chrono::system_clock::to_time_t(now);
     localtime_r(&time_t_now, &timeinfo);
-    strftime(time_buf, sizeof(time_buf), "%b %d %Y %H:%M", &timeinfo);
+    const bool en = (Application::GetInstance().GetLanguage() == "en");
+    if (en) {
+        strftime(time_buf, sizeof(time_buf), "%b %d %Y %H:%M", &timeinfo);
+    } else {
+        strftime(time_buf, sizeof(time_buf), "%Y年%m月%d日 %H:%M", &timeinfo);
+    }
     lv_label_set_text(time_label_, time_buf);
 
     // Battery — use global cache (avoid Board::GetInstance() from LVGL task)
@@ -442,6 +542,12 @@ void BabyLogPage::UpdateHeader() {
         }
     }
     lv_label_set_text(battery_label_, bat_buf);
+
+    // WiFi status icon (left of battery)
+    if (wifi_label_ != nullptr) {
+        lv_label_set_text(wifi_label_,
+                          Application::GetInstance().IsWifiConnected() ? LV_SYMBOL_WIFI : "");
+    }
 }
 
 void BabyLogPage::SetActiveColumn(int idx) {

@@ -1,8 +1,10 @@
 #include "lcd_display.h"
 
+#include "application.h"
 #include "lvgl_theme.h"
 #include "pages/babylog/babylog_page.h"
 #include "pages/settings/settings_page.h"
+#include "pages/welcome/welcome_page.h"
 #include "settings.h"
 
 #include <esp_log.h>
@@ -169,8 +171,19 @@ void LcdDisplay::SetupUI() {
         return;
     }
 
-    if (!SwitchPageLocked(UiPageId::BabyLog)) {
-        ESP_LOGW(kTag, "Failed to switch to BabyLog page");
+    auto welcome_page = std::make_unique<WelcomePage>();
+    if (!RegisterPageLocked(std::move(welcome_page))) {
+        ESP_LOGW(kTag, "Failed to register Welcome page");
+        return;
+    }
+
+    // Initial page: Welcome on first boot, BabyLog otherwise.
+    // EnterNormalFlow() may override this.
+    const UiPageId initial = Application::GetInstance().IsFirstBoot()
+                                 ? UiPageId::Welcome
+                                 : UiPageId::BabyLog;
+    if (!SwitchPageLocked(initial)) {
+        ESP_LOGW(kTag, "Failed to switch to initial page");
         return;
     }
 

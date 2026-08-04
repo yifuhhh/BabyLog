@@ -111,7 +111,10 @@ public:
         if (display_ == nullptr) {
             return;
         }
-        display_->SwitchPage(UiPageId::BabyLog);
+        const UiPageId initial = Application::GetInstance().IsFirstBoot()
+                                     ? UiPageId::Welcome
+                                     : UiPageId::BabyLog;
+        display_->SwitchPage(initial);
         display_->RequestUrgentRefresh();
     }
 
@@ -145,6 +148,17 @@ public:
 
     RtcPcf8563* GetRtc() {
         return rtc_.get();
+    }
+
+    void SyncRtcFromSystem() override {
+        if (!rtc_) return;
+        time_t now = time(nullptr);
+        tm local_tm = {};
+        localtime_r(&now, &local_tm);
+        rtc_->SetTime(local_tm);
+        ESP_LOGI(kTag, "RTC synced from system: %04d-%02d-%02d %02d:%02d:%02d",
+                 local_tm.tm_year + 1900, local_tm.tm_mon + 1, local_tm.tm_mday,
+                 local_tm.tm_hour, local_tm.tm_min, local_tm.tm_sec);
     }
 
     BabyLogNfc* GetNfc() {
@@ -289,6 +303,10 @@ private:
 
     void InitializeButtons() {
         up_button_.OnPressDown([this]() {
+            if (power_off_pending_) {
+                CancelPowerOff();
+                return;
+            }
             DispatchButtonEvent(UiPageEventType::NavUp);
         });
 
@@ -299,6 +317,10 @@ private:
                 return;
             }
             const UiPageId active = display_->GetActivePageId();
+            // Don't allow Settings access during first-boot Welcome wizard.
+            if (active == UiPageId::Welcome) {
+                return;
+            }
             const UiPageId next = (active == UiPageId::Settings) ? UiPageId::BabyLog
                                                                  : UiPageId::Settings;
             display_->SwitchPage(next);
@@ -306,13 +328,31 @@ private:
         });
 
         down_button_.OnPressDown([this]() {
+            if (power_off_pending_) {
+                CancelPowerOff();
+                return;
+            }
             DispatchButtonEvent(UiPageEventType::NavDown);
+        });
+
+        // Long-press DOWN shows the power-off confirmation overlay.
+        // Press BOOT (HOME) to confirm, or any other button to cancel.
+        down_button_.OnLongPress([this]() {
+            if (display_ != nullptr && display_->GetActivePageId() == UiPageId::Welcome) {
+                return;
+            }
+            ShowPowerOffConfirm();
         });
 
         // Short click confirm: confirm/activate the selected BabyLog column,
         // or activate the selected Settings item. If a Settings item requested
         // a "back" navigation, switch to the BabyLog page.
+        // If a power-off confirmation is pending, BOOT confirms power-off.
         confirm_button_.OnClick([this]() {
+            if (power_off_pending_) {
+                DoPowerOff();
+                return;
+            }
             DispatchButtonEvent(UiPageEventType::ConfirmClick);
             if (display_ != nullptr && display_->ConsumeActivePageBackRequest()) {
                 display_->SwitchPage(UiPageId::BabyLog);
@@ -324,6 +364,9 @@ private:
         // recognizer runs until it detects a command (or times out after 12s),
         // then auto-stops — no need to hold the button while speaking.
         confirm_button_.OnLongPress([this]() {
+            if (display_ != nullptr && display_->GetActivePageId() == UiPageId::Welcome) {
+                return;
+            }
             Application::GetInstance().StartListening();
         });
 
@@ -357,6 +400,11 @@ private:
         UiPageEvent event;
         event.type = UiPageEventType::TimeTick;
         self->display_->DispatchPageEvent(event, /*only_active=*/true);
+        // The Welcome page may request navigation to BabyLog after WiFi
+        // connects or setup completes during a TimeTick.
+        if (self->display_->ConsumeActivePageBackRequest()) {
+            self->display_->SwitchPage(UiPageId::BabyLog);
+        }
         self->display_->RequestUrgentRefresh();
     }
 
@@ -454,6 +502,46 @@ private:
     Button down_button_;
     Button confirm_button_;
     esp_timer_handle_t time_update_timer_ = nullptr;
+    bool power_off_pending_ = false;
+
+    void ShowPowerOffConfirm() {
+        power_off_pending_ = true;
+        const bool is_chinese =
+            Application::GetInstance().GetLanguage().find("zh") != std::string::npos;
+        const char* msg = is_chinese
+            ? "请按HOME键确认关机"
+            : "Please press HOME to turn off";
+        if (display_ != nullptr) {
+            // Center the text on the 400x300 e-paper display.
+            Display::TextItem item;
+            item.content = msg;
+            item.x = 40;
+            item.y = 140;
+            item.size = 24;
+            display_->DrawTexts({item}, /*clear=*/true);
+        }
+    }
+
+    void CancelPowerOff() {
+        if (!power_off_pending_) {
+            return;
+        }
+        power_off_pending_ = false;
+        // Re-render the active page to restore the screen.
+        if (display_ != nullptr) {
+            const UiPageId active = display_->GetActivePageId();
+            display_->SwitchPage(active);
+            display_->RequestUrgentRefresh();
+        }
+    }
+
+    void DoPowerOff() {
+        power_off_pending_ = false;
+        ESP_LOGI(kTag, "Powering off...");
+        if (power_) {
+            power_->VbatPowerOff();
+        }
+    }
 };
 
 }  // namespace

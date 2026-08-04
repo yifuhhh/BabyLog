@@ -51,6 +51,22 @@ public:
     std::string GetLanguage() const { return language_; }
     void SetLanguage(const std::string& lang);
 
+    // First-boot setup wizard (Welcome page). `setup_done` is persisted in NVS.
+    bool IsFirstBoot() const;
+    void MarkSetupDone();
+
+    // WiFi helpers backed by WifiManager.
+    void InitWifi();
+    void StartWifiConfigAp();
+    void StopWifiConfigAp();
+    bool IsWifiConnected() const;
+    std::string GetApSsid() const;
+    std::string GetApWebUrl() const;
+
+    // Start SNTP time synchronization (NTP). Called automatically when WiFi
+    // connects. Polls every 24 hours and updates the RTC on each sync.
+    void StartSntp();
+
 private:
     Application();
     ~Application();
