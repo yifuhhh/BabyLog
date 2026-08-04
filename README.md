@@ -20,7 +20,7 @@ An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sl
 - **NTP time sync** — When WiFi is connected, the system clock synchronizes with `pool.ntp.org` / `time.nist.gov` every 24 hours and updates the PCF8563 RTC. Date/time display follows the active language (Chinese: `年月日`, English: `Mon DD YYYY`).
 - **Entry persistence** — BabyLog entries are saved to NVS flash and restored after reboot, so logged data is never lost.
 - **Button navigation** — UP/DOWN to switch active column, short-click BOOT to confirm column selection
-- **Power off** — Long-press DOWN (≈1s) shows a confirmation message; press BOOT (HOME) to power off, or any other button to cancel. When the device is off, press HOME to power on.
+- **Power off** — Long-press DOWN (≈1s) shows a confirmation message; press BOOT (HOME) to power off, or any other button to cancel. When the device is off, press DOWN to power on (the DOWN button is hardware-wired to the power circuit).
 - **Auto-stacking entries** — LVGL flex column layout with CJK font (SourceHanSansSC)
 - **Power optimization** — Event-driven e-ink refresh (on button press, voice input, or every 1 hour), automatic light sleep via ESP-IDF PM, WiFi/Bluetooth off
 - **Smart LED control** — Active-LOW LED on GPIO3 with software PWM:
