@@ -546,17 +546,37 @@ private:
             // Wait for the refresh to finish before powering off.
             vTaskDelay(pdMS_TO_TICKS(2000));
         }
-        // Cut VBAT power (GPIO17 LOW, held through sleep).
-        if (power_) {
-            power_->VbatPowerOff();
+
+        // Check if USB/external power is present. If the device is on battery
+        // only, cutting VBAT kills the ESP32 — gpio_hold_en must NOT be used
+        // because the RTC domain can survive briefly on decoupling caps and
+        // hold GPIO17 LOW, preventing the hardware power button from
+        // re-enabling VBAT on the next boot.
+        const bool usb_powered = charge_status_.Get().power_present;
+        ESP_LOGI(kTag, "Power off: usb_powered=%d", usb_powered);
+
+        // Cut VBAT power (GPIO17 LOW).
+        gpio_hold_dis((gpio_num_t)VBAT_PWR_PIN);
+        gpio_set_level((gpio_num_t)VBAT_PWR_PIN, 0);
+
+        if (usb_powered) {
+            // ESP32 stays alive — hold GPIO17 LOW and enter deep sleep with
+            // GPIO18 (DOWN / power button) as the ext0 wake source. Pressing
+            // DOWN reboots the chip → InitializePower() → VbatPowerOn().
+            gpio_hold_en((gpio_num_t)VBAT_PWR_PIN);
+            esp_sleep_enable_ext0_wakeup(VBAT_PWR_GPIO, 0);  // Wake on LOW
+            esp_deep_sleep_start();
+        } else {
+            // Battery-only: the ESP32 will lose power within milliseconds.
+            // Do NOT enable gpio_hold — the hardware power button (GPIO18)
+            // will re-enable VBAT, and InitializePower() will latch it HIGH.
+            // Loop here in case the ESP32 survives longer than expected
+            // (decoupling caps); keep GPIO17 LOW until power is gone.
+            for (;;) {
+                gpio_set_level((gpio_num_t)VBAT_PWR_PIN, 0);
+                vTaskDelay(pdMS_TO_TICKS(10));
+            }
         }
-        // The ESP32 may still be alive if USB-powered. Enter deep sleep with
-        // GPIO18 (DOWN button / power button) as the wake source so that
-        // pressing DOWN reboots the device and re-enables VBAT power via
-        // InitializePower() → VbatPowerOn().
-        esp_sleep_enable_ext0_wakeup(VBAT_PWR_GPIO, 0);  // Wake on LOW (button press)
-        esp_deep_sleep_start();
-        // Device wakes here only if USB-powered; it reboots from reset.
     }
 };
 
