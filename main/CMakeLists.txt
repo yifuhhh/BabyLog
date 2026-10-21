@@ -15,6 +15,7 @@ set(SOURCES
     "display/pages/babylog/babylog_page.cc"
     "display/pages/settings/settings_page.cc"
     "display/pages/welcome/welcome_page.cc"
+    "display/pages/screensaver/screensaver_page.cc"
     "display/lvgl_display/lvgl_display.cc"
     "display/lvgl_display/lvgl_theme.cc"
     "display/lvgl_display/lvgl_font.cc"

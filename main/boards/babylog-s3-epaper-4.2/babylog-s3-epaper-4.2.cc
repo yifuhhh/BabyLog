@@ -28,6 +28,8 @@ namespace {
 
 constexpr char kTag[] = "BabyLogFtBoard";
 constexpr uint16_t kNavLongPressMs = 1000;
+// Idle time before the screensaver activates.
+constexpr int64_t kScreensaverTimeoutMs = 60 * 1000;
 
 class NullNetworkInterface : public NetworkInterface {
 public:
@@ -175,6 +177,38 @@ private:
         return esp_timer_get_time() / 1000;
     }
 
+    void MarkUserInput() {
+        last_user_input_ms_ = GetNowMs();
+        ScheduleScreensaverCheck();
+    }
+
+    // Any key press leaves the screensaver and returns to the main page. The
+    // guard suppresses the click/long-press action that follows the same key
+    // press, so waking up does not also scroll or open Settings.
+    bool WakeFromScreensaver() {
+        if (display_ == nullptr || display_->GetActivePageId() != UiPageId::Screensaver) {
+            return false;
+        }
+        display_->SwitchPage(UiPageId::BabyLog);
+        display_->RequestUrgentRefresh();
+        screensaver_wake_guard_until_ms_ = GetNowMs() + kNavLongPressMs + 300;
+        return true;
+    }
+
+    bool IgnoreInputAfterScreensaverWake() const {
+        return GetNowMs() < screensaver_wake_guard_until_ms_;
+    }
+
+    bool ShouldEnterScreensaver(int64_t now_ms) const {
+        if (display_ == nullptr || power_off_pending_) {
+            return false;
+        }
+        const UiPageId active = display_->GetActivePageId();
+        return active != UiPageId::Welcome &&
+               active != UiPageId::Screensaver &&
+               now_ms - last_user_input_ms_ >= kScreensaverTimeoutMs;
+    }
+
     void InitializePower() {
         power_ = std::make_unique<BoardPowerBsp>(EPD_PWR_PIN,
                                                  Audio_PWR_PIN,
@@ -304,6 +338,10 @@ private:
 
     void InitializeButtons() {
         up_button_.OnPressDown([this]() {
+            MarkUserInput();
+            if (WakeFromScreensaver()) {
+                return;
+            }
             if (power_off_pending_) {
                 CancelPowerOff();
                 return;
@@ -314,6 +352,9 @@ private:
         // Long-press UP opens/closes the Settings menu (toggles between the
         // BabyLog page and the Settings page).
         up_button_.OnLongPress([this]() {
+            if (IgnoreInputAfterScreensaverWake()) {
+                return;
+            }
             if (display_ == nullptr) {
                 return;
             }
@@ -329,6 +370,10 @@ private:
         });
 
         down_button_.OnPressDown([this]() {
+            MarkUserInput();
+            if (WakeFromScreensaver()) {
+                return;
+            }
             if (power_off_pending_) {
                 CancelPowerOff();
                 return;
@@ -339,6 +384,9 @@ private:
         // Long-press DOWN shows the power-off confirmation overlay.
         // Press BOOT (HOME) to confirm, or any other button to cancel.
         down_button_.OnLongPress([this]() {
+            if (IgnoreInputAfterScreensaverWake()) {
+                return;
+            }
             if (display_ != nullptr && display_->GetActivePageId() == UiPageId::Welcome) {
                 return;
             }
@@ -350,6 +398,9 @@ private:
         // a "back" navigation, switch to the BabyLog page.
         // If a power-off confirmation is pending, BOOT confirms power-off.
         confirm_button_.OnClick([this]() {
+            if (IgnoreInputAfterScreensaverWake()) {
+                return;
+            }
             if (power_off_pending_) {
                 DoPowerOff();
                 return;
@@ -365,6 +416,9 @@ private:
         // recognizer runs until it detects a command (or times out after 12s),
         // then auto-stops — no need to hold the button while speaking.
         confirm_button_.OnLongPress([this]() {
+            if (IgnoreInputAfterScreensaverWake()) {
+                return;
+            }
             if (display_ != nullptr && display_->GetActivePageId() == UiPageId::Welcome) {
                 return;
             }
@@ -373,6 +427,10 @@ private:
 
         // LED: on while BOOT is held, off when released (only when not charging).
         confirm_button_.OnPressDown([this]() {
+            MarkUserInput();
+            if (WakeFromScreensaver()) {
+                return;
+            }
             ESP_LOGI(kTag, "BOOT pressed → LED on");
             if (power_) power_->SetButtonLed(true);
         });
@@ -398,24 +456,62 @@ private:
         if (self->display_ == nullptr) {
             return;
         }
+
         UiPageEvent event;
         event.type = UiPageEventType::TimeTick;
         self->display_->DispatchPageEvent(event, /*only_active=*/true);
         // The Welcome page may request navigation to BabyLog after WiFi
-        // connects or setup completes during a TimeTick.
+        // connects or setup completes during a TimeTick. No key press is
+        // involved, so restart the idle countdown from this moment.
         if (self->display_->ConsumeActivePageBackRequest()) {
             self->display_->SwitchPage(UiPageId::BabyLog);
+            self->MarkUserInput();
         }
         self->display_->RequestUrgentRefresh();
     }
 
+    // (Re)arm the one-shot timer that enters the screensaver exactly one
+    // timeout after the most recent user input. A periodic timer would wake
+    // the chip every second; the one-shot costs nothing between key presses.
+    void ScheduleScreensaverCheck() {
+        if (screensaver_timer_ == nullptr) {
+            return;
+        }
+        (void)esp_timer_stop(screensaver_timer_);
+        if (esp_timer_start_once(screensaver_timer_, kScreensaverTimeoutMs * 1000) ==
+            ESP_ERR_INVALID_STATE) {
+            // Rare race with another task's MarkUserInput: it re-armed the
+            // timer between our stop and start. Re-arm once for this input.
+            (void)esp_timer_stop(screensaver_timer_);
+            (void)esp_timer_start_once(screensaver_timer_, kScreensaverTimeoutMs * 1000);
+        }
+    }
+
+    static void ScreensaverCallback(void *arg) {
+        CustomBoard *self = static_cast<CustomBoard *>(arg);
+        if (self->ShouldEnterScreensaver(GetNowMs())) {
+            self->display_->SwitchPage(UiPageId::Screensaver);
+            self->display_->RequestUrgentRefresh();
+        }
+    }
+
     void StartTimeUpdateTimer() {
+        last_user_input_ms_ = GetNowMs();
+
         esp_timer_create_args_t timer_args = {};
         timer_args.callback = &TimeUpdateCallback;
         timer_args.arg = this;
         timer_args.name = "time_update";
         ESP_ERROR_CHECK(esp_timer_create(&timer_args, &time_update_timer_));
-        ESP_ERROR_CHECK(esp_timer_start_periodic(time_update_timer_, 60 * 1000 * 1000));  // 60 seconds
+        // Page time labels update once a minute.
+        ESP_ERROR_CHECK(esp_timer_start_periodic(time_update_timer_, 60 * 1000 * 1000));
+
+        esp_timer_create_args_t screensaver_args = {};
+        screensaver_args.callback = &ScreensaverCallback;
+        screensaver_args.arg = this;
+        screensaver_args.name = "screensaver";
+        ESP_ERROR_CHECK(esp_timer_create(&screensaver_args, &screensaver_timer_));
+        ScheduleScreensaverCheck();
     }
 
     uint16_t ReadBatteryVoltage() {
@@ -503,7 +599,10 @@ private:
     Button down_button_;
     Button confirm_button_;
     esp_timer_handle_t time_update_timer_ = nullptr;
+    esp_timer_handle_t screensaver_timer_ = nullptr;
     bool power_off_pending_ = false;
+    int64_t last_user_input_ms_ = 0;
+    int64_t screensaver_wake_guard_until_ms_ = 0;
 
     void ShowPowerOffConfirm() {
         power_off_pending_ = true;

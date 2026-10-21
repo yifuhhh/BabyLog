@@ -5,6 +5,7 @@ idf_component_register(
         "src/SourceHanSansSC_Regular_slim.c"
         "src/font_babylog_16_1.c"
         "src/font_babylog_48_1.c"
+        "src/font_babylog_time_80_1.c"
     INCLUDE_DIRS
         "include"
     PRIV_REQUIRES

@@ -12,6 +12,7 @@ enum class UiPageId : uint8_t {
     BabyLog = 1,
     Settings = 2,
     Welcome = 3,
+    Screensaver = 4,
 };
 
 enum class UiPageEventType : uint8_t {

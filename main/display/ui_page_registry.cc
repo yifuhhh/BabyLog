@@ -16,6 +16,8 @@ const char* UiPageIdName(UiPageId id) {
             return "Settings";
         case UiPageId::Welcome:
             return "Welcome";
+        case UiPageId::Screensaver:
+            return "Screensaver";
         default:
             return "Unknown";
     }

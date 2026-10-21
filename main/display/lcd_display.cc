@@ -4,6 +4,7 @@
 #include "lvgl_theme.h"
 #include "pages/babylog/babylog_page.h"
 #include "pages/settings/settings_page.h"
+#include "pages/screensaver/screensaver_page.h"
 #include "pages/welcome/welcome_page.h"
 #include "settings.h"
 
@@ -160,6 +161,7 @@ void LcdDisplay::SetupUI() {
     }
 
     auto babylog_page = std::make_unique<BabyLogPage>();
+    BabyLogPage* babylog_page_ptr = babylog_page.get();
     if (!RegisterPageLocked(std::move(babylog_page))) {
         ESP_LOGW(kTag, "Failed to register BabyLog page");
         return;
@@ -174,6 +176,12 @@ void LcdDisplay::SetupUI() {
     auto welcome_page = std::make_unique<WelcomePage>();
     if (!RegisterPageLocked(std::move(welcome_page))) {
         ESP_LOGW(kTag, "Failed to register Welcome page");
+        return;
+    }
+
+    auto screensaver_page = std::make_unique<ScreensaverPage>(babylog_page_ptr);
+    if (!RegisterPageLocked(std::move(screensaver_page))) {
+        ESP_LOGW(kTag, "Failed to register Screensaver page");
         return;
     }
 
