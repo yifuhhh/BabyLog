@@ -57,18 +57,31 @@ bool ContainsAny(const std::string& text, const char* const* keywords, size_t co
     return false;
 }
 
-// Minutes elapsed since an entry was logged, derived from its HH:MM stamp. A
-// clock that appears to run backwards is treated as a wrap past midnight.
-// Returns -1 when the stamp cannot be parsed.
-int ElapsedMinutes(const BabyLogEntry& entry) {
+// Wall-clock epoch values below this predate any plausible log entry (they
+// come from the old uptime-based field) and are treated as unknown.
+constexpr int64_t kMinPlausibleEpochMs = 1600000000000LL;  // 2020-09-13
+
+// Minutes elapsed since an entry was logged. New entries carry a wall-clock
+// epoch, so the gap is exact across midnight and over multiple days. Entries
+// persisted by older firmware only have an HH:MM stamp; for those fall back
+// to the wrap-past-midnight heuristic. Returns -1 when nothing can be parsed.
+int ElapsedMinutes(const BabyLogEntry& entry, int64_t now_ms) {
+    if (static_cast<int64_t>(entry.epoch_ms) >= kMinPlausibleEpochMs) {
+        int64_t diff_ms = now_ms - static_cast<int64_t>(entry.epoch_ms);
+        if (diff_ms < 0) {
+            return 0;  // wall clock jumped forward (time sync); treat as now
+        }
+        return static_cast<int>(diff_ms / 60000);
+    }
+
     int entry_hour = 0;
     int entry_minute = 0;
     if (sscanf(entry.time.c_str(), "%d:%d", &entry_hour, &entry_minute) != 2) {
         return -1;
     }
-    const time_t now = time(nullptr);
     tm timeinfo = {};
-    localtime_r(&now, &timeinfo);
+    const time_t now_sec = static_cast<time_t>(now_ms / 1000);
+    localtime_r(&now_sec, &timeinfo);
 
     int minutes = (timeinfo.tm_hour * 60 + timeinfo.tm_min) - (entry_hour * 60 + entry_minute);
     if (minutes < 0) {
@@ -77,8 +90,8 @@ int ElapsedMinutes(const BabyLogEntry& entry) {
     return minutes;
 }
 
-// Widest result is "23小时59分钟前" (112 px) / "23h 59m ago" (88 px), which fits
-// the value column; a clock cannot exceed 23 h 59 m by construction.
+// Widest results are "23小时59分钟前" (112 px) / "23d 23h ago" (88 px), which
+// fit the value column.
 void FormatElapsed(int minutes, bool en, char* buf, size_t size) {
     if (minutes <= 0) {
         snprintf(buf, size, "%s", en ? "just now" : "刚刚");
@@ -89,18 +102,34 @@ void FormatElapsed(int minutes, bool en, char* buf, size_t size) {
             snprintf(buf, size, "%d分钟前", minutes);
         }
     } else {
-        const int hours = minutes / 60;
+        const int days = minutes / (24 * 60);
+        const int hours = (minutes % (24 * 60)) / 60;
         const int rest = minutes % 60;
-        if (en) {
-            if (rest == 0) {
-                snprintf(buf, size, "%dh ago", hours);
+        if (days == 0) {
+            if (en) {
+                if (rest == 0) {
+                    snprintf(buf, size, "%dh ago", hours);
+                } else {
+                    snprintf(buf, size, "%dh %dm ago", hours, rest);
+                }
+            } else if (rest == 0) {
+                snprintf(buf, size, "%d小时前", hours);
             } else {
-                snprintf(buf, size, "%dh %dm ago", hours, rest);
+                snprintf(buf, size, "%d小时%d分钟前", hours, rest);
             }
-        } else if (rest == 0) {
-            snprintf(buf, size, "%d小时前", hours);
         } else {
-            snprintf(buf, size, "%d小时%d分钟前", hours, rest);
+            // Day-scale gaps drop the minutes.
+            if (en) {
+                if (hours == 0) {
+                    snprintf(buf, size, "%dd ago", days);
+                } else {
+                    snprintf(buf, size, "%dd %dh ago", days, hours);
+                }
+            } else if (hours == 0) {
+                snprintf(buf, size, "%d天前", days);
+            } else {
+                snprintf(buf, size, "%d天%d小时前", days, hours);
+            }
         }
     }
 }
@@ -251,6 +280,7 @@ void ScreensaverPage::UpdateEvents() {
     }
 
     const bool en = (Application::GetInstance().GetLanguage() == "en");
+    const int64_t now_ms = static_cast<int64_t>(time(nullptr)) * 1000;
 
     for (int i = 0; i < kNumEvents; ++i) {
         if (event_values_[i] == nullptr) {
@@ -267,9 +297,9 @@ void ScreensaverPage::UpdateEvents() {
                 ContainsAny(entry.content, kEventQueries[i].exclude, kEventQueries[i].exclude_count)) {
                 continue;
             }
-            if (latest == nullptr || entry.timestamp_ms > latest->timestamp_ms) {
-                latest = &entry;
-            }
+            // Entries are stored chronologically, so the last match is the
+            // most recent one.
+            latest = &entry;
         }
 
         if (latest == nullptr) {
@@ -277,7 +307,7 @@ void ScreensaverPage::UpdateEvents() {
             continue;
         }
 
-        const int minutes = ElapsedMinutes(*latest);
+        const int minutes = ElapsedMinutes(*latest, now_ms);
         if (minutes < 0) {
             lv_label_set_text(event_values_[i], "--");
             continue;

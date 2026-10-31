@@ -4,7 +4,6 @@
 #include <chrono>
 #include <cstring>
 #include <esp_log.h>
-#include <esp_timer.h>
 
 #include <ctime>
 #include "settings.h"
@@ -320,9 +319,11 @@ std::string BabyLogPage::GetCurrentTimeStr() {
 void BabyLogPage::AddEntry(const std::string& voice_text) {
     BabyLogEntryType type = AutoSort(voice_text);
     std::string time_str = GetCurrentTimeStr();
-    uint64_t timestamp = esp_timer_get_time() / 1000;  // Convert to milliseconds
-    
-    BabyLogEntry entry(type, voice_text, time_str, timestamp);
+    // Wall-clock epoch carries the full date so the screensaver can measure
+    // the gap across midnight; the visible stamp stays HH:MM.
+    const uint64_t epoch_ms = static_cast<uint64_t>(time(nullptr)) * 1000ULL;
+
+    BabyLogEntry entry(type, voice_text, time_str, epoch_ms);
     
     // Add to appropriate vector
     switch (type) {
@@ -375,7 +376,7 @@ void BabyLogPage::ClearAllEntries() {
 
 // ---- NVS persistence ----
 //
-// Format per entry:  "type|timestamp_ms|time|content"
+// Format per entry:  "type|epoch_ms|time|content"
 // Entries joined with '\n'.  Stored in namespace "babylog_data" under
 // keys "feed", "excr", "sleep".
 
@@ -394,7 +395,7 @@ std::string SerializeEntries(const std::vector<BabyLogEntry>& entries) {
         else if (e.type == BabyLogEntryType::Sleeping) typeCh = 'S';
         out += typeCh;
         out += '|';
-        out += std::to_string(e.timestamp_ms);
+        out += std::to_string(e.epoch_ms);
         out += '|';
         out += e.time;
         out += '|';

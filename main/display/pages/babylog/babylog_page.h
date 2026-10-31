@@ -23,11 +23,11 @@ enum class BabyLogEntryType : uint8_t {
 struct BabyLogEntry {
     BabyLogEntryType type;
     std::string content;        // Original voice input
-    std::string time;           // Formatted time HH:MM
-    uint64_t timestamp_ms;      // Raw timestamp in milliseconds
-    
+    std::string time;           // Formatted time HH:MM, shown next to the entry
+    uint64_t epoch_ms;          // Wall-clock epoch in ms (date + time); 0 = unknown
+
     BabyLogEntry(BabyLogEntryType t, const std::string& c, const std::string& tm, uint64_t ts)
-        : type(t), content(c), time(tm), timestamp_ms(ts) {}
+        : type(t), content(c), time(tm), epoch_ms(ts) {}
 };
 
 /**
