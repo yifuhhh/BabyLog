@@ -26,20 +26,22 @@ constexpr int kNumEvents = 5;
 
 // Layout of the idle screen: a centred oversized clock, a smaller centred date
 // and five bullet rows made of a label column followed by an elapsed-time
-// column. The label column is sized for the widest label ("上次换尿布：" /
-// "Last diaper:", 96 px) so the value starts right after it.
+// column. The whole row block is centred on the screen: its widest realistic
+// row (4 px bullet + 17 px gap + 96 px label + 6 px gap + 112 px value,
+// e.g. "上次换尿布：23小时59分钟前") spans 235 px, so the grid starts at
+// (400 - 235) / 2 = 82 and columns stay aligned across rows.
 constexpr int kBodyFontHeight = 16;   // SourceHanSansSC_Regular_slim
 constexpr int kClockFontHeight = 59;  // line height of font_babylog_time_80_1
 constexpr int kDateY = 34;
 constexpr int kClockY = 77;
 constexpr int kFirstRowY = 165;
 constexpr int kRowPitch = 19;
-constexpr int kBulletX = 114;
+constexpr int kBulletX = 82;
 constexpr int kBulletSize = 4;
-constexpr int kLabelX = 135;
+constexpr int kLabelX = 103;
 constexpr int kLabelWidth = 100;
-constexpr int kValueX = 241;      // 6 px after the label column
-constexpr int kValueWidth = 139;  // right edge at 380
+constexpr int kValueX = 209;      // 6 px after the label column
+constexpr int kValueWidth = 139;  // right edge at 348
 
 std::string LowerAscii(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(),
