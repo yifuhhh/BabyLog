@@ -2,6 +2,17 @@
 
 An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sleeping events via voice commands.
 
+## Branches
+
+This repository holds two parallel hardware versions of the project:
+
+| Branch | Hardware | Status |
+|--------|----------|--------|
+| `main` | Waveshare ESP32-S3-ePaper-3.97 (800×480, wheel input) | Active development |
+| `v1` | Original custom board (4.2" e-paper, NFC) | First-generation release |
+
+Both branches are self-contained firmware trees; check out the branch matching your board.
+
 ## Hardware
 
 Target board: [Waveshare ESP32-S3-ePaper-3.97](https://github.com/waveshareteam/ESP32-S3-ePaper-3.97).
