@@ -7,8 +7,8 @@
 
 #include <ctime>
 #include "settings.h"
-#include "boards/babylog-s3-epaper-4.2/rtc_pcf8563.h"
-#include "boards/babylog-s3-epaper-4.2/charge_status.h"
+#include "boards/babylog-s3-epaper-3.97/rtc_pcf85063.h"
+#include "boards/babylog-s3-epaper-3.97/charge_status.h"
 
 #include <lvgl.h>
 
@@ -16,7 +16,7 @@
 #include "display.h"
 
 // C accessors from board
-extern "C" RtcPcf8563* BabyLogGetRtc();
+extern "C" RtcPcf85063* BabyLogGetRtc();
 extern "C" ChargeStatus::Snapshot BabyLogGetChargeSnapshot();
 
 #include "babylog_header_cache.h"
@@ -30,11 +30,20 @@ namespace {
 
 constexpr char kTag[] = "BabyLogPage";
 
-constexpr int kScrollStepPx = 40;
+constexpr int kScreenWidth = 800;
+constexpr int kScreenHeight = 480;
+constexpr int kSideMargin = 16;
+constexpr int kColumnGap = 12;
+constexpr int kColumnWidth = (kScreenWidth - 2 * kSideMargin - 2 * kColumnGap) / 3;
+constexpr int kColumnY = 56;
+constexpr int kColumnHeight = kScreenHeight - kColumnY - kSideMargin;
+constexpr int kColumnHeaderHeight = 52;
+constexpr int kEntryHeight = 34;
+constexpr int kScrollStepPx = kEntryHeight;
 
 // Chinese keywords for intent recognition
 const char* kFeedingKeywordsCN[] = {"奶", "牛奶", "喂奶", "吃奶", "水", "喝水", "辅食", "米粉", "粥", "食物", "吃饭", "吃"};
-const char* kExcretingKeywordsCN[] = {"尿", "尿布", "大便", "拉屎", "排便", "嘘嘘", "臭臭", "尿尿", "换尿布"};
+const char* kExcretingKeywordsCN[] = {"尿", "尿布", "大便", "拉屎", "排便", "嘘嘘", "臭臭", "粑粑", "尿尿", "换尿布"};
 const char* kSleepingKeywordsCN[] = {"睡", "睡觉", "午睡", "小睡", "醒了", "醒来", "起床", "打盹", "打瞌睡"};
 
 // English keywords for intent recognition
@@ -76,40 +85,35 @@ void BabyLogPage::Build() {
     }
     
     screen_ = lv_obj_create(nullptr);
-    lv_obj_set_size(screen_, 400, 300);  // 4.2" e-paper 400x300
+    lv_obj_set_size(screen_, kScreenWidth, kScreenHeight);
     lv_obj_set_style_bg_color(screen_, lv_color_make(0xFF, 0xFF, 0xFF), 0);
     lv_obj_set_style_pad_all(screen_, 0, 0);
     lv_obj_set_style_border_width(screen_, 0, 0);
     
     // Header: two labels directly on screen (no container to avoid layout issues)
-    constexpr int kHeaderH = 20;
     time_label_ = lv_label_create(screen_);
     lv_obj_set_style_text_font(time_label_, &BUILTIN_TEXT_FONT, 0);
-    lv_obj_set_pos(time_label_, 4, 2);
+    lv_obj_set_pos(time_label_, kSideMargin, 13);
     lv_label_set_text(time_label_, "--:--");
 
     battery_label_ = lv_label_create(screen_);
     lv_obj_set_style_text_font(battery_label_, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(battery_label_, 320, 2);
+    lv_obj_set_pos(battery_label_, 724, 13);
     lv_label_set_text(battery_label_, "?%");
-    
+
     // WiFi status label (left of battery)
     wifi_label_ = lv_label_create(screen_);
     lv_obj_set_style_text_font(wifi_label_, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(wifi_label_, 285, 2);
+    lv_obj_set_pos(wifi_label_, 676, 13);
     lv_label_set_text(wifi_label_, "");
-    
-    // Create 3 columns (shifted down by kHeaderH)
-    int col_width = 400 / 3;  // ~133 pixels each
-    int col_height = 300 - kHeaderH;  // 280
-    
+
     for (int i = 0; i < kNumColumns; ++i) {
-        int x = i * col_width;
+        int x = kSideMargin + i * (kColumnWidth + kColumnGap);
         
         // Column container
         column_containers_[i] = lv_obj_create(screen_);
-        lv_obj_set_size(column_containers_[i], col_width, col_height);
-        lv_obj_set_pos(column_containers_[i], x, kHeaderH);
+        lv_obj_set_size(column_containers_[i], kColumnWidth, kColumnHeight);
+        lv_obj_set_pos(column_containers_[i], x, kColumnY);
         lv_obj_set_style_bg_color(column_containers_[i], lv_color_make(0xFF, 0xFF, 0xFF), 0);
         lv_obj_set_style_border_width(column_containers_[i], 1, 0);
         lv_obj_set_style_border_color(column_containers_[i], lv_color_make(0xC0, 0xC0, 0xC0), 0);
@@ -122,12 +126,13 @@ void BabyLogPage::Build() {
         // Scrollable content area — flex column so entry items auto-stack
         // vertically and the container scrolls when content overflows.
         column_scrolls_[i] = lv_obj_create(column_containers_[i]);
-        lv_obj_set_size(column_scrolls_[i], col_width - 6, col_height - 30);
-        lv_obj_set_pos(column_scrolls_[i], 0, 30);
+        lv_obj_set_size(column_scrolls_[i], kColumnWidth - 12,
+                        kColumnHeight - kColumnHeaderHeight - 8);
+        lv_obj_set_pos(column_scrolls_[i], 4, kColumnHeaderHeight + 4);
         lv_obj_set_style_bg_color(column_scrolls_[i], lv_color_make(0xFF, 0xFF, 0xFF), 0);
         lv_obj_set_style_border_width(column_scrolls_[i], 0, 0);
-        lv_obj_set_style_pad_all(column_scrolls_[i], 2, 0);
-        lv_obj_set_style_pad_gap(column_scrolls_[i], 2, 0);
+        lv_obj_set_style_pad_all(column_scrolls_[i], 0, 0);
+        lv_obj_set_style_pad_gap(column_scrolls_[i], 0, 0);
         lv_obj_set_flex_flow(column_scrolls_[i], LV_FLEX_FLOW_COLUMN);
     }
 
@@ -138,7 +143,7 @@ void BabyLogPage::Build() {
 void BabyLogPage::CreateColumnHeader(lv_obj_t* parent, int col_index, const char* title_cn, const char* title_en) {
     // Header background — grey for unselected, column color when active
     column_headers_[col_index] = lv_obj_create(parent);
-    lv_obj_set_size(column_headers_[col_index], lv_pct(100), 28);
+    lv_obj_set_size(column_headers_[col_index], lv_pct(100), kColumnHeaderHeight);
     lv_obj_set_pos(column_headers_[col_index], 0, 0);
     lv_obj_set_style_bg_color(column_headers_[col_index], lv_color_make(0x80, 0x80, 0x80), 0);
     lv_obj_set_style_border_width(column_headers_[col_index], 0, 0);
@@ -172,7 +177,7 @@ void BabyLogPage::CreateEntryItem(lv_obj_t* parent, const BabyLogEntry& entry, i
     (void)index;
 
     lv_obj_t* item = lv_obj_create(parent);
-    lv_obj_set_size(item, lv_pct(100), 22);
+    lv_obj_set_size(item, lv_pct(100), kEntryHeight);
     lv_obj_set_style_bg_color(item, lv_color_make(0xF5, 0xF5, 0xF5), 0);
     lv_obj_set_style_border_width(item, 0, 0);
     lv_obj_set_style_radius(item, 3, 0);

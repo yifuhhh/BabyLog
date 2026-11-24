@@ -29,7 +29,6 @@ typedef struct {
     uint8_t busy;
     uint8_t mosi;
     uint8_t scl;
-    uint8_t power;
     int spi_host;
     int buffer_len;
 }custom_lcd_spi_t;
@@ -41,6 +40,9 @@ typedef struct {
     int h;
 } Rect;
 
+// Driver for the Waveshare 3.97" 800x480 e-paper panel (SSD1683-style command
+// set, 1bpp). LVGL rendering, dirty-rect tracking and the async refresh task
+// are retained from BabyLog's existing asynchronous LVGL refresh pipeline.
 class CustomLcdDisplay : public LcdDisplay {
 public:
     CustomLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
@@ -52,11 +54,9 @@ public:
     void DrawTexts(const std::vector<TextItem>& texts, bool clear) override;
 
     void EPD_Init();
+    void EPD_Init_Partial();
     void EPD_Clear();
     void EPD_Display();
-
-    void EPD_DisplayPartBaseImage();
-    void EPD_Init_Partial();
     void EPD_DisplayPart();
     void EPD_DrawColorPixel(uint16_t x, uint16_t y,uint8_t color);
 
@@ -71,7 +71,7 @@ public:
     // Notify when refresh transitions from busy to idle.
     void SetOnRefreshIdle(std::function<void()> cb);
     void SetNextKickMs(uint32_t kick_ms);
-    
+
 private:
     const custom_lcd_spi_t lcd_spi_data;
     const int Width;
@@ -79,7 +79,7 @@ private:
     spi_device_handle_t spi = nullptr;
     bool spi_bus_inited = false;
     uint8_t *buffer      = nullptr;   // 1bpp framebuffer
-    uint8_t *prev_buffer = nullptr;   // optional
+    uint8_t *prev_buffer = nullptr;   // last frame on the panel
     uint8_t *tx_buf      = nullptr;   // snapshot buffer for async send (size = buffer_len)
 
     // LVGL
@@ -88,7 +88,6 @@ private:
     // SPI/GPIO
     void spi_gpio_init();
     void spi_port_init();
-    void spi_port_rx_init();
     void read_busy();
 
     void set_cs_1(){gpio_set_level((gpio_num_t)lcd_spi_data.cs,1);}
@@ -97,31 +96,17 @@ private:
     void set_dc_0(){gpio_set_level((gpio_num_t)lcd_spi_data.dc,0);}
     void set_rst_1(){gpio_set_level((gpio_num_t)lcd_spi_data.rst,1);}
     void set_rst_0(){gpio_set_level((gpio_num_t)lcd_spi_data.rst,0);}
-    void set_scl_1(){gpio_set_level((gpio_num_t)lcd_spi_data.scl,1);}
-    void set_scl_0(){gpio_set_level((gpio_num_t)lcd_spi_data.scl,0);}
 
     void SPI_SendByte(uint8_t data);
-    uint8_t SPI_RecvByte();
-    uint8_t EPD_RecvData();
-    void EPD_PowerOn();
-    void EPD_PowerOff();
     void EPD_SendData(uint8_t data);
     void EPD_SendCommand(uint8_t command);
     void writeBytes(uint8_t *buf,int len);
     void writeBytes(const uint8_t *buf, int len);
 
-    // SSD1683 helpers
     void EPD_SetWindows(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yend);
     void EPD_SetCursor(uint16_t Xstart, uint16_t Ystart);
     void EPD_TurnOnDisplay();
     void EPD_TurnOnDisplayPart();
-    void EPD_SetFullWindowAndCounter(); // ***关键：恢复全屏窗口+计数器***
-
-    // Helper functions for partial display
-    void bitInterleave(unsigned char bytes1, unsigned char bytes2);
-    void WRITE_WHITE_TO_HLINE();
-    void WRITE_HLINE_TO_VLINE();
-    void WRITE_VLINE_TO_HLINE();
 
     uint8_t bw_threshold    = 200;
 
@@ -142,9 +127,9 @@ private:
     bool urgent_refresh = false;
     bool force_full_refresh_ = false;
     TickType_t last_sample_tick = 0;
-    int sample_interval_ms = 300; // 节流：采样间隔（可调 200~800）
+    int sample_interval_ms = 300;
 
-    bool prev_buffer_synced = false;  // 标志：prev_buffer 是否已与屏幕同步
+    bool prev_buffer_synced = false;
     bool refresh_in_progress = false;
     bool refresh_busy_seen_ = false;
     uint32_t next_kick_ms_ = 0;
@@ -153,7 +138,6 @@ private:
     void UpdateDisplayBusyLocked();
     bool CheckRefreshIdleLocked();
 
-    // 文本渲染辅助
     void render_text_to_buffer(const char* text, int x, int y, const lv_font_t* font);
 };
 

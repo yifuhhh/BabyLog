@@ -15,33 +15,34 @@
 
 LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
 LV_FONT_DECLARE(SourceHanSansSC_Regular_slim);
+LV_FONT_DECLARE(SourceHanSansSC_Medium_slim);
 LV_FONT_DECLARE(font_babylog_time_80_1);
 
 namespace {
 
 constexpr char kTag[] = "ScreensaverPage";
-constexpr int kScreenWidth = 400;
-constexpr int kScreenHeight = 300;
+constexpr int kScreenWidth = 800;
+constexpr int kScreenHeight = 480;
 constexpr int kNumEvents = 5;
 
-// Layout of the idle screen: a centred oversized clock, a smaller centred date
-// and five bullet rows made of a label column followed by an elapsed-time
-// column. The whole row block is centred on the screen: its widest realistic
-// row (4 px bullet + 17 px gap + 96 px label + 6 px gap + 112 px value,
-// e.g. "上次换尿布：23小时59分钟前") spans 235 px, so the grid starts at
-// (400 - 235) / 2 = 82 and columns stay aligned across rows.
+// The 24px date, bold 80px clock and 16px event rows form one vertically
+// centered composition. Event columns retain the original compact spacing;
+// their fixed-width block is horizontally centered on the 800px panel.
 constexpr int kBodyFontHeight = 16;   // SourceHanSansSC_Regular_slim
+constexpr int kDateFontHeight = 24;   // SourceHanSansSC_Medium_slim
 constexpr int kClockFontHeight = 59;  // line height of font_babylog_time_80_1
-constexpr int kDateY = 34;
-constexpr int kClockY = 77;
-constexpr int kFirstRowY = 165;
-constexpr int kRowPitch = 19;
-constexpr int kBulletX = 82;
+constexpr int kDateY = 94;
+constexpr int kClockY = 150;
+constexpr int kFirstRowY = 257;
+constexpr int kRowPitch = 28;
+constexpr int kEventBlockWidth = 266;
+constexpr int kEventBlockX = (kScreenWidth - kEventBlockWidth) / 2;
+constexpr int kBulletX = kEventBlockX;
 constexpr int kBulletSize = 4;
-constexpr int kLabelX = 103;
+constexpr int kLabelX = kBulletX + 21;
 constexpr int kLabelWidth = 100;
-constexpr int kValueX = 209;      // 6 px after the label column
-constexpr int kValueWidth = 139;  // right edge at 348
+constexpr int kValueX = kLabelX + kLabelWidth + 6;
+constexpr int kValueWidth = 139;
 
 std::string LowerAscii(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(),
@@ -184,9 +185,9 @@ void ScreensaverPage::Build() {
     lv_obj_set_style_border_width(screen_, 0, 0);
 
     date_label_ = lv_label_create(screen_);
-    lv_obj_set_size(date_label_, kScreenWidth, kBodyFontHeight);
+    lv_obj_set_size(date_label_, kScreenWidth, kDateFontHeight);
     lv_obj_set_pos(date_label_, 0, kDateY);
-    lv_obj_set_style_text_font(date_label_, &SourceHanSansSC_Regular_slim, 0);
+    lv_obj_set_style_text_font(date_label_, &SourceHanSansSC_Medium_slim, 0);
     lv_obj_set_style_text_color(date_label_, lv_color_make(0x00, 0x00, 0x00), 0);
     lv_label_set_text(date_label_, "--");
     lv_obj_set_style_text_align(date_label_, LV_TEXT_ALIGN_CENTER, 0);

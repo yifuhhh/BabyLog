@@ -1,10 +1,6 @@
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
-#include <esp_adc/adc_cali.h>
-#include <esp_adc/adc_cali_scheme.h>
-#include <esp_adc/adc_oneshot.h>
 #include <esp_log.h>
-#include <esp_sleep.h>
 #include <esp_timer.h>
 #include <sys/time.h>
 #include <time.h>
@@ -13,16 +9,16 @@
 
 #include "application.h"
 #include "board.h"
-#include "board_power_bsp.h"
+#include "axp2101.h"
 #include "boards/common/i2c_bus_lock.h"
-#include "boards/babylog/babylog_nfc.h"
 #include "button.h"
 #include "charge_status.h"
 #include "codecs/es8311_audio_codec.h"
 #include "config.h"
 #include "custom_lcd_display.h"
 #include "network_interface.h"
-#include "rtc_pcf8563.h"
+#include "rtc_pcf85063.h"
+#include "display/pages/babylog/babylog_header_cache.h"
 
 namespace {
 
@@ -64,24 +60,49 @@ public:
     }
 };
 
+class Pmic : public Axp2101 {
+public:
+    Pmic(i2c_master_bus_handle_t i2c_bus, uint8_t addr) : Axp2101(i2c_bus, addr) {
+        // Waveshare's reference initialization for the onboard TG28.
+        WriteReg(0x22, 0x06);  // PWRON > OFFLEVEL as a power-off source
+        WriteReg(0x27, 0x10);  // 4-second hardware hold powers off
+        WriteReg(0x80, 0x01);  // Keep DC1 enabled
+        WriteReg(0x90, 0x00);
+        WriteReg(0x91, 0x00);
+        WriteReg(0x82, (3300 - 1500) / 100);  // DC1 = 3.3V
+        WriteReg(0x92, (3300 - 500) / 100);   // ALDO1 = 3.3V
+        WriteReg(0x93, (3300 - 500) / 100);   // ALDO2 = 3.3V
+        WriteReg(0x94, (3300 - 500) / 100);   // ALDO3 = 3.3V
+        WriteReg(0x90, 0x07);                 // Enable ALDO1-3
+        WriteReg(0x64, 0x03);                 // Charge to 4.2V
+        WriteReg(0x61, 0x02);                 // 50mA precharge
+        WriteReg(0x62, 0x08);                 // 200mA fast charge
+        WriteReg(0x63, 0x01);                 // 25mA termination
+    }
+
+    bool IsPowerPresent() {
+        return (ReadReg(0x00) & 0x20) != 0;  // VBUS power-good
+    }
+};
+
 class CustomBoard : public Board {
 public:
     CustomBoard()
         : up_button_(TODO_UP_BUTTON_GPIO, false, kNavLongPressMs),
           down_button_(TODO_DOWN_BUTTON_GPIO, false, kNavLongPressMs),
-          confirm_button_(BOOT_BUTTON_GPIO, false, kNavLongPressMs) {
-        InitializePower();
+          confirm_button_(TODO_CONFIRM_BUTTON_GPIO, false, kNavLongPressMs),
+          boot_button_(BOOT_BUTTON_GPIO, false, kNavLongPressMs),
+          pwr_button_(PWR_BUTTON_GPIO, PWR_BUTTON_ACTIVE_LEVEL, kNavLongPressMs) {
         InitializeI2c();
+        InitializePmic();
         InitializeRtc();
-        InitializeNfc();
-        InitializeChargeStatus();
         InitializeLcdDisplay();
         InitializeButtons();
         StartTimeUpdateTimer();
     }
 
     std::string GetBoardType() override {
-        return "babylog-s3-epaper-4.2";
+        return "babylog-s3-epaper-3.97";
     }
 
     AudioCodec* GetAudioCodec() override {
@@ -126,15 +147,12 @@ public:
     }
 
     bool GetBatteryLevel(int& level, bool& charging, bool& discharging) override {
-        ChargeStatus::Snapshot snapshot = charge_status_.Get();
+        UpdatePowerStatus();
+        const ChargeStatus::Snapshot snapshot = charge_status_.Get();
+        level = snapshot.percent;
         charging = snapshot.charging;
-        discharging = !snapshot.power_present;
-
-        uint16_t voltage_mv = 0;
-        uint8_t percent = 0;
-        const bool ok = ReadBatteryStatus(voltage_mv, percent);
-        level = static_cast<int>(percent);
-        return ok;
+        discharging = pmic_ && pmic_->IsDischarging();
+        return pmic_ != nullptr;
     }
 
     void SetPowerSaveLevel(PowerSaveLevel level) override {
@@ -142,14 +160,14 @@ public:
     }
 
     std::string GetBoardJson() override {
-        return R"({"type":"babylog-s3-epaper-4.2","mode":"babylog"})";
+        return R"({"type":"babylog-s3-epaper-3.97","mode":"babylog"})";
     }
 
     std::string GetDeviceStatusJson() override {
         return R"({"mode":"babylog"})";
     }
 
-    RtcPcf8563* GetRtc() {
+    RtcPcf85063* GetRtc() {
         return rtc_.get();
     }
 
@@ -162,10 +180,6 @@ public:
         ESP_LOGI(kTag, "RTC synced from system: %04d-%02d-%02d %02d:%02d:%02d",
                  local_tm.tm_year + 1900, local_tm.tm_mon + 1, local_tm.tm_mday,
                  local_tm.tm_hour, local_tm.tm_min, local_tm.tm_sec);
-    }
-
-    BabyLogNfc* GetNfc() {
-        return nfc_.get();
     }
 
     ChargeStatus::Snapshot GetChargeSnapshot() const {
@@ -209,20 +223,6 @@ private:
                now_ms - last_user_input_ms_ >= kScreensaverTimeoutMs;
     }
 
-    void InitializePower() {
-        power_ = std::make_unique<BoardPowerBsp>(EPD_PWR_PIN,
-                                                 Audio_PWR_PIN,
-                                                 Audio_AMP_PIN,
-                                                 VBAT_PWR_PIN,
-                                                 &charge_status_);
-        power_->VbatPowerOn();
-        power_->PowerAudioOn();
-        power_->PowerEpdOn();
-        while (!gpio_get_level(VBAT_PWR_GPIO)) {
-            vTaskDelay(pdMS_TO_TICKS(10));
-        }
-    }
-
     void InitializeI2c() {
         ScopedI2cBusLock bus_lock("CustomBoard::InitializeI2c");
         ESP_ERROR_CHECK(bus_lock.status());
@@ -237,10 +237,44 @@ private:
         i2c_bus_cfg.trans_queue_depth = 0;
         i2c_bus_cfg.flags.enable_internal_pullup = 1;
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
+
+        const struct { uint8_t address; const char* name; } devices[] = {
+            {PMIC_I2C_ADDR, "TG28/AXP2101"},
+            {RTC_I2C_ADDR, "PCF85063"},
+            {0x18, "ES8311"},
+            {0x70, "SHTC3"},
+        };
+        for (const auto& device : devices) {
+            const esp_err_t ret = i2c_master_probe(i2c_bus_, device.address, 100);
+            ESP_LOGI(kTag, "I2C %s (0x%02X): %s", device.name, device.address,
+                     esp_err_to_name(ret));
+        }
+    }
+
+    void InitializePmic() {
+        pmic_ = std::make_unique<Pmic>(i2c_bus_, PMIC_I2C_ADDR);
+        UpdatePowerStatus();
+        ESP_LOGI(kTag, "PMIC initialized");
+    }
+
+    void UpdatePowerStatus() {
+        if (!pmic_) {
+            return;
+        }
+        const bool power_present = pmic_->IsPowerPresent();
+        const bool charging = pmic_->IsCharging();
+        const bool full = pmic_->IsChargingDone();
+        int percent = pmic_->GetBatteryLevel();
+        if (percent < 0) percent = 0;
+        if (percent > 100) percent = 100;
+        charge_status_.Update(power_present, charging, full, false,
+                              static_cast<uint8_t>(percent));
+        babylog_set_charge_state(charging, full, power_present);
+        babylog_set_battery_percent(static_cast<uint8_t>(percent));
     }
 
     void InitializeRtc() {
-        rtc_ = std::make_unique<RtcPcf8563>(i2c_bus_, RTC_I2C_ADDR);
+        rtc_ = std::make_unique<RtcPcf85063>(i2c_bus_, RTC_I2C_ADDR);
         if (!rtc_->Init(RTC_INT_GPIO)) {
             ESP_LOGW(kTag, "RTC init failed");
             return;
@@ -250,11 +284,11 @@ private:
         setenv("TZ", "PST8PDT,M3.2.0,M11.1.0", 1);
         tzset();
 
-        // Read RTC time
+        // Read RTC time. The PCF85063 reports an oscillator-stop condition.
         tm rtc_time = {};
-        rtc_->GetTime(rtc_time);
+        const bool rtc_valid = rtc_->GetTime(rtc_time);
 
-        // If RTC year is invalid (< 2025), or time is off by >1 hour from build time,
+        // If RTC time is invalid, use the firmware build time as a fallback.
         // set it from build time (__DATE__/__TIME__ are in local time)
         {
             const char* months = "JanFebMarAprMayJunJulAugSepOctNovDec";
@@ -276,9 +310,9 @@ private:
 
             time_t build_epoch = mktime(&build_time);
             time_t rtc_epoch = mktime(&rtc_time);
-            bool needs_set = (rtc_time.tm_year + 1900 < 2025) ||
-                             (difftime(build_epoch, rtc_epoch) > 3600) ||
-                             (difftime(rtc_epoch, build_epoch) > 3600);
+            const bool needs_set = !rtc_valid || rtc_time.tm_year + 1900 < 2025 ||
+                                   build_epoch == static_cast<time_t>(-1) ||
+                                   rtc_epoch == static_cast<time_t>(-1);
             if (needs_set) {
                 ESP_LOGW(kTag, "RTC time invalid or stale, setting from build time");
                 rtc_->SetTime(build_time);
@@ -297,22 +331,6 @@ private:
                  rtc_time.tm_hour, rtc_time.tm_min, rtc_time.tm_sec);
     }
 
-    void InitializeNfc() {
-        nfc_ = std::make_unique<BabyLogNfc>(i2c_bus_,
-                                            NFC_I2C_ADDR,
-                                            NFC_PWR_GPIO,
-                                            NFC_FD_GPIO,
-                                            NFC_FD_ACTIVE_LEVEL);
-        if (!nfc_->Init()) {
-            ESP_LOGW(kTag, "NFC init failed");
-            nfc_.reset();
-        }
-    }
-
-    void InitializeChargeStatus() {
-        charge_status_.Init(CHARGE_DETECT_GPIO, CHARGE_FULL_GPIO, GetNowMs());
-    }
-
     void InitializeLcdDisplay() {
         custom_lcd_spi_t lcd_spi_data = {};
         lcd_spi_data.cs = EPD_CS_PIN;
@@ -321,7 +339,6 @@ private:
         lcd_spi_data.busy = EPD_BUSY_PIN;
         lcd_spi_data.mosi = EPD_MOSI_PIN;
         lcd_spi_data.scl = EPD_SCK_PIN;
-        lcd_spi_data.power = EPD_PWR_PIN;
         lcd_spi_data.spi_host = EPD_SPI_NUM;
         lcd_spi_data.buffer_len = ((EXAMPLE_LCD_WIDTH + 7) / 8) * EXAMPLE_LCD_HEIGHT;
         display_ = new CustomLcdDisplay(nullptr,
@@ -393,50 +410,49 @@ private:
             ShowPowerOffConfirm();
         });
 
-        // Short click confirm: confirm/activate the selected BabyLog column,
-        // or activate the selected Settings item. If a Settings item requested
-        // a "back" navigation, switch to the BabyLog page.
-        // If a power-off confirmation is pending, BOOT confirms power-off.
-        confirm_button_.OnClick([this]() {
-            if (IgnoreInputAfterScreensaverWake()) {
-                return;
-            }
-            if (power_off_pending_) {
-                DoPowerOff();
-                return;
-            }
-            DispatchButtonEvent(UiPageEventType::ConfirmClick);
-            if (display_ != nullptr && display_->ConsumeActivePageBackRequest()) {
-                display_->SwitchPage(UiPageId::BabyLog);
-                display_->RequestUrgentRefresh();
-            }
-        });
+        // The rotary press (GPIO5) is the normal confirm/Home control. BOOT is
+        // also mapped to the same actions for development and recovery.
+        auto configure_confirm_button = [this](Button& button) {
+            button.OnPressDown([this]() {
+                MarkUserInput();
+                WakeFromScreensaver();
+            });
+            button.OnClick([this]() {
+                if (IgnoreInputAfterScreensaverWake()) {
+                    return;
+                }
+                if (power_off_pending_) {
+                    DoPowerOff();
+                    return;
+                }
+                DispatchButtonEvent(UiPageEventType::ConfirmClick);
+                if (display_ != nullptr && display_->ConsumeActivePageBackRequest()) {
+                    display_->SwitchPage(UiPageId::BabyLog);
+                    display_->RequestUrgentRefresh();
+                }
+            });
+            button.OnLongPress([this]() {
+                if (IgnoreInputAfterScreensaverWake()) {
+                    return;
+                }
+                if (display_ != nullptr && display_->GetActivePageId() == UiPageId::Welcome) {
+                    return;
+                }
+                Application::GetInstance().StartListening();
+            });
+        };
+        configure_confirm_button(confirm_button_);
+        configure_confirm_button(boot_button_);
 
-        // Long-press confirm (BOOT): start push-to-talk voice input. The
-        // recognizer runs until it detects a command (or times out after 12s),
-        // then auto-stops — no need to hold the button while speaking.
-        confirm_button_.OnLongPress([this]() {
-            if (IgnoreInputAfterScreensaverWake()) {
-                return;
-            }
-            if (display_ != nullptr && display_->GetActivePageId() == UiPageId::Welcome) {
-                return;
-            }
-            Application::GetInstance().StartListening();
-        });
-
-        // LED: on while BOOT is held, off when released (only when not charging).
-        confirm_button_.OnPressDown([this]() {
+        pwr_button_.OnClick([this]() {
             MarkUserInput();
             if (WakeFromScreensaver()) {
                 return;
             }
-            ESP_LOGI(kTag, "BOOT pressed → LED on");
-            if (power_) power_->SetButtonLed(true);
+            ShowPowerOffConfirm();
         });
-        confirm_button_.OnPressUp([this]() {
-            ESP_LOGI(kTag, "BOOT released → LED off");
-            if (power_) power_->SetButtonLed(false);
+        pwr_button_.OnLongPress([this]() {
+            DoPowerOff();
         });
     }
 
@@ -512,111 +528,56 @@ private:
         screensaver_args.name = "screensaver";
         ESP_ERROR_CHECK(esp_timer_create(&screensaver_args, &screensaver_timer_));
         ScheduleScreensaverCheck();
+
+        esp_timer_create_args_t power_args = {};
+        power_args.callback = &PowerStatusCallback;
+        power_args.arg = this;
+        power_args.name = "power_status";
+        ESP_ERROR_CHECK(esp_timer_create(&power_args, &power_status_timer_));
+        ESP_ERROR_CHECK(esp_timer_start_periodic(power_status_timer_, 2 * 1000 * 1000));
     }
 
-    uint16_t ReadBatteryVoltage() {
-        static bool initialized = false;
-        static adc_oneshot_unit_handle_t adc_handle = nullptr;
-        static adc_cali_handle_t cali_handle = nullptr;
-
-        if (!initialized) {
-            adc_oneshot_unit_init_cfg_t init_config = {
-                .unit_id = ADC_UNIT_1,
-                .ulp_mode = ADC_ULP_MODE_DISABLE,
-            };
-            if (adc_oneshot_new_unit(&init_config, &adc_handle) != ESP_OK) return 0;
-
-            adc_oneshot_chan_cfg_t ch_config = {
-                .atten = ADC_ATTEN_DB_12,
-                .bitwidth = ADC_BITWIDTH_12,
-            };
-            if (adc_oneshot_config_channel(adc_handle, ADC_CHANNEL_3, &ch_config) != ESP_OK) return 0;
-
-            adc_cali_curve_fitting_config_t cali_config = {
-                .unit_id = ADC_UNIT_1,
-                .chan = ADC_CHANNEL_3,
-                .atten = ADC_ATTEN_DB_12,
-                .bitwidth = ADC_BITWIDTH_12,
-            };
-            if (adc_cali_create_scheme_curve_fitting(&cali_config, &cali_handle) == ESP_OK) {
-                initialized = true;
-            }
+    static void PowerStatusCallback(void* arg) {
+        CustomBoard* self = static_cast<CustomBoard*>(arg);
+        const uint32_t old_state = g_babylog_charge_state;
+        self->UpdatePowerStatus();
+        if (old_state != g_babylog_charge_state && self->display_ != nullptr) {
+            UiPageEvent event;
+            event.type = UiPageEventType::TimeTick;
+            self->display_->DispatchPageEvent(event, true);
+            self->display_->RequestUrgentRefresh();
         }
-
-        if (!initialized) {
-            return 0;
-        }
-
-        int raw_value = 0;
-        int raw_voltage = 0;
-        // Use non-fatal error checking — ADC reads can fail under PM light sleep
-        if (adc_oneshot_read(adc_handle, ADC_CHANNEL_3, &raw_value) != ESP_OK) return 0;
-        if (adc_cali_raw_to_voltage(cali_handle, raw_value, &raw_voltage) != ESP_OK) return 0;
-        return static_cast<uint16_t>(raw_voltage * 2);
-    }
-
-    bool ReadBatteryStatus(uint16_t& voltage_mv, uint8_t& percent) {
-        int voltage_sum = 0;
-        int valid_reads = 0;
-        for (int i = 0; i < 10; ++i) {
-            uint16_t v = ReadBatteryVoltage();
-            if (v > 0) {
-                voltage_sum += v;
-                ++valid_reads;
-            }
-        }
-
-        if (valid_reads == 0) {
-            voltage_mv = 0;
-            percent = 0;
-            return false;
-        }
-
-        const int average_voltage = voltage_sum / valid_reads;
-        if (average_voltage <= 0) {
-            voltage_mv = 0;
-            percent = 0;
-            return false;
-        }
-
-        int computed_percent =
-            (-1 * average_voltage * average_voltage + 9016 * average_voltage - 19189000) / 10000;
-        computed_percent = computed_percent > 100 ? 100 : (computed_percent < 0 ? 0 : computed_percent);
-
-        voltage_mv = static_cast<uint16_t>(average_voltage);
-        percent = static_cast<uint8_t>(computed_percent);
-        return true;
     }
 
     NullNetworkInterface network_;
     CustomLcdDisplay* display_ = nullptr;
-    std::unique_ptr<BoardPowerBsp> power_;
     i2c_master_bus_handle_t i2c_bus_ = nullptr;
-    std::unique_ptr<RtcPcf8563> rtc_;
-    std::unique_ptr<BabyLogNfc> nfc_;
+    std::unique_ptr<Pmic> pmic_;
+    std::unique_ptr<RtcPcf85063> rtc_;
     ChargeStatus charge_status_;
     Button up_button_;
     Button down_button_;
     Button confirm_button_;
+    Button boot_button_;
+    Button pwr_button_;
     esp_timer_handle_t time_update_timer_ = nullptr;
     esp_timer_handle_t screensaver_timer_ = nullptr;
+    esp_timer_handle_t power_status_timer_ = nullptr;
     bool power_off_pending_ = false;
     int64_t last_user_input_ms_ = 0;
     int64_t screensaver_wake_guard_until_ms_ = 0;
 
     void ShowPowerOffConfirm() {
         power_off_pending_ = true;
-        const bool is_chinese =
-            Application::GetInstance().GetLanguage().find("zh") != std::string::npos;
+        const bool is_chinese = Application::GetInstance().GetLanguage() != "en";
         const char* msg = is_chinese
-            ? "请按HOME键确认关机"
-            : "Please press HOME to turn off";
+            ? "请按确认键关机"
+            : "Press function to power off";
         if (display_ != nullptr) {
-            // Center the text on the 400x300 e-paper display.
             Display::TextItem item;
             item.content = msg;
-            item.x = 40;
-            item.y = 140;
+            item.x = is_chinese ? 316 : 250;
+            item.y = 228;
             item.size = 24;
             display_->DrawTexts({item}, /*clear=*/true);
         }
@@ -637,44 +598,22 @@ private:
 
     void DoPowerOff() {
         power_off_pending_ = false;
-        ESP_LOGI(kTag, "Powering off...");
-        // Clear the screen to white before cutting power so no ghost image
-        // remains on the e-paper while the device is off.
+        ESP_LOGI(kTag, "Powering off through PMIC");
         if (display_ != nullptr) {
-            display_->DrawTexts({}, /*clear=*/true);
-            // Wait for the refresh to finish before powering off.
-            vTaskDelay(pdMS_TO_TICKS(2000));
-        }
-
-        // Check if USB/external power is present. If the device is on battery
-        // only, cutting VBAT kills the ESP32 — gpio_hold_en must NOT be used
-        // because the RTC domain can survive briefly on decoupling caps and
-        // hold GPIO17 LOW, preventing the hardware power button from
-        // re-enabling VBAT on the next boot.
-        const bool usb_powered = charge_status_.Get().power_present;
-        ESP_LOGI(kTag, "Power off: usb_powered=%d", usb_powered);
-
-        // Cut VBAT power (GPIO17 LOW).
-        gpio_hold_dis((gpio_num_t)VBAT_PWR_PIN);
-        gpio_set_level((gpio_num_t)VBAT_PWR_PIN, 0);
-
-        if (usb_powered) {
-            // ESP32 stays alive — hold GPIO17 LOW and enter deep sleep with
-            // GPIO18 (DOWN / power button) as the ext0 wake source. Pressing
-            // DOWN reboots the chip → InitializePower() → VbatPowerOn().
-            gpio_hold_en((gpio_num_t)VBAT_PWR_PIN);
-            esp_sleep_enable_ext0_wakeup(VBAT_PWR_GPIO, 0);  // Wake on LOW
-            esp_deep_sleep_start();
-        } else {
-            // Battery-only: the ESP32 will lose power within milliseconds.
-            // Do NOT enable gpio_hold — the hardware power button (GPIO18)
-            // will re-enable VBAT, and InitializePower() will latch it HIGH.
-            // Loop here in case the ESP32 survives longer than expected
-            // (decoupling caps); keep GPIO17 LOW until power is gone.
-            for (;;) {
-                gpio_set_level((gpio_num_t)VBAT_PWR_PIN, 0);
-                vTaskDelay(pdMS_TO_TICKS(10));
+            display_->DrawTexts({}, true);
+            display_->RequestUrgentFullRefresh();
+            const int64_t deadline = GetNowMs() + 20000;
+            while (display_->IsRefreshPending() && GetNowMs() < deadline) {
+                vTaskDelay(pdMS_TO_TICKS(50));
             }
+        }
+        if (pmic_) {
+            pmic_->PowerOff();
+        }
+        // Normally the PMIC removes system power immediately. Keep the fallback
+        // nonfatal if USB power allows the MCU to remain alive briefly.
+        for (;;) {
+            vTaskDelay(pdMS_TO_TICKS(1000));
         }
     }
 };
@@ -689,7 +628,7 @@ extern "C" void BoardOnNetworkConnected() {
 extern "C" void BoardOnNetworkDisconnected() {
 }
 
-extern "C" RtcPcf8563* BabyLogGetRtc() {
+extern "C" RtcPcf85063* BabyLogGetRtc() {
     auto& board = static_cast<CustomBoard&>(Board::GetInstance());
     return board.GetRtc();
 }
@@ -697,11 +636,6 @@ extern "C" RtcPcf8563* BabyLogGetRtc() {
 extern "C" ChargeStatus::Snapshot BabyLogGetChargeSnapshot() {
     auto& board = static_cast<CustomBoard&>(Board::GetInstance());
     return board.GetChargeSnapshot();
-}
-
-extern "C" BabyLogNfc* BabyLogGetNfc() {
-    auto& board = static_cast<CustomBoard&>(Board::GetInstance());
-    return board.GetNfc();
 }
 
 extern "C" bool BabyLogGetBatteryLevel(int* level, bool* charging, bool* discharging) {
@@ -713,59 +647,4 @@ extern "C" bool BabyLogGetBatteryLevel(int* level, bool* charging, bool* dischar
     if (charging) *charging = chg;
     if (discharging) *discharging = dis;
     return ok;
-}
-
-// Safe battery percent read for non-LVGL tasks (PowerLedTask on core 0).
-// Returns 0-100, or 255 if read failed.
-// Uses its own static ADC handle — does NOT call Board::GetInstance() to avoid
-// potential issues with singleton access from the LED task.
-extern "C" uint8_t BabyLogReadBatteryPercent(void) {
-    static adc_oneshot_unit_handle_t adc_handle = nullptr;
-    static adc_cali_handle_t cali_handle = nullptr;
-    static bool initialized = false;
-
-    if (!initialized) {
-        adc_oneshot_unit_init_cfg_t init_config = {
-            .unit_id = ADC_UNIT_1,
-            .ulp_mode = ADC_ULP_MODE_DISABLE,
-        };
-        if (adc_oneshot_new_unit(&init_config, &adc_handle) != ESP_OK) return 255;
-
-        adc_oneshot_chan_cfg_t ch_config = {
-            .atten = ADC_ATTEN_DB_12,
-            .bitwidth = ADC_BITWIDTH_12,
-        };
-        if (adc_oneshot_config_channel(adc_handle, ADC_CHANNEL_3, &ch_config) != ESP_OK) return 255;
-
-        adc_cali_curve_fitting_config_t cali_config = {
-            .unit_id = ADC_UNIT_1,
-            .chan = ADC_CHANNEL_3,
-            .atten = ADC_ATTEN_DB_12,
-            .bitwidth = ADC_BITWIDTH_12,
-        };
-        if (adc_cali_create_scheme_curve_fitting(&cali_config, &cali_handle) != ESP_OK) return 255;
-        initialized = true;
-    }
-
-    int voltage_sum = 0;
-    int valid_reads = 0;
-    for (int i = 0; i < 10; ++i) {
-        int raw_value = 0;
-        int raw_voltage = 0;
-        if (adc_oneshot_read(adc_handle, ADC_CHANNEL_3, &raw_value) == ESP_OK &&
-            adc_cali_raw_to_voltage(cali_handle, raw_value, &raw_voltage) == ESP_OK) {
-            voltage_sum += raw_voltage * 2;
-            ++valid_reads;
-        }
-    }
-
-    if (valid_reads == 0) return 255;
-
-    int avg_voltage = voltage_sum / valid_reads;
-    if (avg_voltage <= 0) return 255;
-
-    int pct = (-1 * avg_voltage * avg_voltage + 9016 * avg_voltage - 19189000) / 10000;
-    if (pct > 100) pct = 100;
-    if (pct < 0) pct = 0;
-    return static_cast<uint8_t>(pct);
 }

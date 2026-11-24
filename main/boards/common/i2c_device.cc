@@ -2,6 +2,8 @@
 
 #include <esp_log.h>
 
+#include <cstring>
+
 #include "i2c_bus_lock.h"
 
 #define TAG "I2cDevice"
@@ -53,7 +55,8 @@ void I2cDevice::WriteReg(uint8_t reg, uint8_t value) {
                  static_cast<unsigned>(reg),
                  static_cast<unsigned>(value),
                  esp_err_to_name(ret));
-        if (ResetBus("write_retry") == ESP_OK) {
+        // The transaction lock is already held; ResetBus() would deadlock.
+        if (i2c_master_bus_reset(i2c_bus_) == ESP_OK) {
             BoardI2cForcePowerOn();
             ret = i2c_master_transmit(i2c_device_, buffer, sizeof(buffer), kI2cTimeoutMs);
             ESP_LOGW(TAG,
@@ -64,11 +67,16 @@ void I2cDevice::WriteReg(uint8_t reg, uint8_t value) {
                      esp_err_to_name(ret));
         }
     }
-    ESP_ERROR_CHECK(ret);
+    if (ret != ESP_OK) {
+        // A missing or unpowered peripheral must not abort the whole device.
+        ESP_LOGE(TAG, "i2c write error: addr=0x%02X reg=0x%02X ret=%s",
+                 static_cast<unsigned>(device_address_), static_cast<unsigned>(reg),
+                 esp_err_to_name(ret));
+    }
 }
 
 uint8_t I2cDevice::ReadReg(uint8_t reg) {
-    uint8_t buffer[1];
+    uint8_t buffer[1] = {0};
     ReadRegs(reg, buffer, sizeof(buffer));
     return buffer[0];
 }
@@ -85,7 +93,8 @@ void I2cDevice::ReadRegs(uint8_t reg, uint8_t* buffer, size_t length) {
                  static_cast<unsigned>(reg),
                  static_cast<unsigned>(length),
                  esp_err_to_name(ret));
-        if (ResetBus("read_invalid_state") == ESP_OK) {
+        // The transaction lock is already held; ResetBus() would deadlock.
+        if (i2c_master_bus_reset(i2c_bus_) == ESP_OK) {
             BoardI2cForcePowerOn();
             ret = i2c_master_transmit_receive(i2c_device_, &reg, 1, buffer, length, 100);
             ESP_LOGW(TAG,
@@ -96,5 +105,10 @@ void I2cDevice::ReadRegs(uint8_t reg, uint8_t* buffer, size_t length) {
                      esp_err_to_name(ret));
         }
     }
-    ESP_ERROR_CHECK(ret);
+    if (ret != ESP_OK) {
+        memset(buffer, 0, length);
+        ESP_LOGE(TAG, "i2c read error: addr=0x%02X reg=0x%02X len=%u ret=%s",
+                 static_cast<unsigned>(device_address_), static_cast<unsigned>(reg),
+                 static_cast<unsigned>(length), esp_err_to_name(ret));
+    }
 }

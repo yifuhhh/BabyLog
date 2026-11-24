@@ -22,17 +22,14 @@ LV_FONT_DECLARE(SourceHanSansSC_Medium_slim);
 static constexpr uint32_t kDisplayKickMs = 1000;
 
 #ifndef EXAMPLE_LCD_WIDTH
-#define EXAMPLE_LCD_WIDTH  400
+#define EXAMPLE_LCD_WIDTH  800
 #endif
 #ifndef EXAMPLE_LCD_HEIGHT
-#define EXAMPLE_LCD_HEIGHT 300
+#define EXAMPLE_LCD_HEIGHT 480
 #endif
 
 #define BYTES_PER_PIXEL (LV_COLOR_FORMAT_GET_SIZE(LV_COLOR_FORMAT_RGB565))
 #define BUFF_SIZE (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT * BYTES_PER_PIXEL)
-
-#undef ESP_LOGI
-#define ESP_LOGI(tag, fmt, ...) ((void)0)
 
 // --------------------
 // Rect helpers
@@ -484,7 +481,7 @@ void CustomLcdDisplay::refresh_task_loop() {
             partial_since_full = 0;
         } else {
             ESP_LOGI(TAG, "[REFRESH] PARTIAL refresh");
-            EPD_Init();
+            EPD_Init_Partial();
             EPD_DisplayPart();
             memcpy(prev_buffer, tx_buf, lcd_spi_data.buffer_len);
             prev_buffer_synced = true;
@@ -519,6 +516,8 @@ void CustomLcdDisplay::spi_gpio_init() {
 
     gpio_conf.mode         = GPIO_MODE_INPUT;
     gpio_conf.pin_bit_mask = (0x1ULL << busy);
+    gpio_conf.pull_up_en   = GPIO_PULLUP_DISABLE;
+    gpio_conf.pull_down_en = GPIO_PULLDOWN_ENABLE;
     ESP_ERROR_CHECK_WITHOUT_ABORT(gpio_config(&gpio_conf));
 
     set_rst_1();
@@ -547,11 +546,11 @@ void CustomLcdDisplay::spi_port_init() {
     buscfg.sclk_io_num      = scl;
     buscfg.quadwp_io_num    = -1;
     buscfg.quadhd_io_num    = -1;
-    buscfg.max_transfer_sz  = lcd_spi_data.buffer_len;
+    buscfg.max_transfer_sz  = 4096;
 
     spi_device_interface_config_t devcfg = {};
     devcfg.spics_io_num                  = -1;
-    devcfg.clock_speed_hz                = 40 * 1000 * 1000;
+    devcfg.clock_speed_hz                = 20 * 1000 * 1000;
     devcfg.mode                          = 0;
     devcfg.queue_size                    = 7;
 
@@ -560,46 +559,13 @@ void CustomLcdDisplay::spi_port_init() {
     spi_bus_inited = true;
 }
 
-void CustomLcdDisplay::spi_port_rx_init() {
-    int              miso     = lcd_spi_data.mosi;
-    int              scl      = lcd_spi_data.scl;
-    int              spi_host = lcd_spi_data.spi_host;
 
-    if (spi && spi_bus_inited) {
-        ESP_ERROR_CHECK_WITHOUT_ABORT(spi_bus_remove_device(spi));
-        spi = nullptr;
-    }
-    if (spi_bus_inited) {
-        esp_err_t free_ret = spi_bus_free((spi_host_device_t)spi_host);
-        if (free_ret != ESP_OK && free_ret != ESP_ERR_INVALID_STATE) {
-            ESP_ERROR_CHECK(free_ret);
-        }
-        spi_bus_inited = false;
-    }
-
-    spi_bus_config_t buscfg = {};
-    buscfg.miso_io_num      = miso;
-    buscfg.mosi_io_num      = -1;
-    buscfg.sclk_io_num      = scl;
-    buscfg.quadwp_io_num    = -1;
-    buscfg.quadhd_io_num    = -1;
-    buscfg.max_transfer_sz  = lcd_spi_data.buffer_len;
-
-    spi_device_interface_config_t devcfg = {};
-    devcfg.spics_io_num                  = -1;
-    devcfg.clock_speed_hz                = 8 * 1000 * 1000;
-    devcfg.mode                          = 0;
-    devcfg.queue_size                    = 7;
-
-    ESP_ERROR_CHECK(spi_bus_initialize((spi_host_device_t)spi_host, &buscfg, SPI_DMA_CH_AUTO));
-    ESP_ERROR_CHECK(spi_bus_add_device((spi_host_device_t)spi_host, &devcfg, &spi));
-    spi_bus_inited = true;
-}
 
 void CustomLcdDisplay::read_busy() {
     int busy = lcd_spi_data.busy;
-    while (gpio_get_level((gpio_num_t)busy) == 0) {
-        vTaskDelay(pdMS_TO_TICKS(5));
+    vTaskDelay(pdMS_TO_TICKS(100));
+    while (gpio_get_level((gpio_num_t)busy) == 1) {
+        vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
 
@@ -615,32 +581,10 @@ void CustomLcdDisplay::SPI_SendByte(uint8_t data) {
     assert(ret == ESP_OK);
 }
 
-uint8_t CustomLcdDisplay::SPI_RecvByte() {
-    uint8_t rx = 0;
-
-    spi_transaction_t t;
-    memset(&t, 0, sizeof(t));
-    t.length    = 8;        // 接收 8 bit
-    t.rx_buffer = &rx;     // 只接收，不发送
-
-    esp_err_t ret = spi_device_polling_transmit(spi, &t);
-    assert(ret == ESP_OK);
-
-    return rx;
-}
 
 
-uint8_t CustomLcdDisplay::EPD_RecvData() {
-    unsigned char data = 0;
-    spi_port_rx_init();
-    set_dc_1();
-    set_cs_0();
-    data = SPI_RecvByte();
-    set_cs_1();
-    spi_port_init();
 
-    return data;
-}
+
 
 void CustomLcdDisplay::EPD_SendData(uint8_t data) {
     set_dc_1();
@@ -657,79 +601,151 @@ void CustomLcdDisplay::EPD_SendCommand(uint8_t command) {
 }
 
 void CustomLcdDisplay::writeBytes(uint8_t *buf, int len) {
-    set_dc_1();
-    set_cs_0();
-    spi_transaction_t t;
-    memset(&t, 0, sizeof(t));
-    t.length    = 8 * len;
-    t.tx_buffer = buf;
-    esp_err_t ret = spi_device_polling_transmit(spi, &t);
-    assert(ret == ESP_OK);
-    set_cs_1();
+    writeBytes(static_cast<const uint8_t*>(buf), len);
 }
 
 void CustomLcdDisplay::writeBytes(const uint8_t *buf, int len) {
     set_dc_1();
     set_cs_0();
-    spi_transaction_t t;
-    memset(&t, 0, sizeof(t));
-    t.length    = 8 * len;
-    t.tx_buffer = buf;
-    esp_err_t ret = spi_device_polling_transmit(spi, &t);
-    assert(ret == ESP_OK);
+
+    // Match Waveshare's known-working transfer size instead of relying on a
+    // single 48KB DMA transaction.
+    int offset = 0;
+    while (offset < len) {
+        const int chunk_size = std::min(4096, len - offset);
+        spi_transaction_t t = {};
+        t.length = 8 * chunk_size;
+        t.tx_buffer = buf + offset;
+        const esp_err_t ret = spi_device_polling_transmit(spi, &t);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "SPI transmit failed at offset %d: %s", offset, esp_err_to_name(ret));
+            break;
+        }
+        offset += chunk_size;
+    }
+
     set_cs_1();
 }
 
 void CustomLcdDisplay::EPD_TurnOnDisplay() {
-    EPD_SendCommand(0x04); //power on
+    EPD_SendCommand(0x22);
+    EPD_SendData(0xF7);
+    EPD_SendCommand(0x20);
     read_busy();
-
-    EPD_SendCommand(0x12);  // Display Refresh
-    EPD_SendData(0x00);                
-    read_busy(); 
-
-    EPD_SendCommand(0x02);  // Power OFF
-    EPD_SendData(0x00);                  
-    read_busy(); 
-    EPD_PowerOff();
 }
 
-
-void CustomLcdDisplay::EPD_PowerOn() {
-    gpio_hold_dis((gpio_num_t)lcd_spi_data.power);
-    gpio_set_level((gpio_num_t)lcd_spi_data.power, 1);
-    gpio_hold_en((gpio_num_t)lcd_spi_data.power);
+void CustomLcdDisplay::EPD_TurnOnDisplayPart() {
+    EPD_SendCommand(0x22);
+    EPD_SendData(0xFF);
+    EPD_SendCommand(0x20);
+    read_busy();
 }
 
-void CustomLcdDisplay::EPD_PowerOff(){
-    gpio_hold_dis((gpio_num_t)lcd_spi_data.power);
-    gpio_set_level((gpio_num_t)lcd_spi_data.power, 0);
-    gpio_hold_en((gpio_num_t)lcd_spi_data.power);
-    
+void CustomLcdDisplay::EPD_SetWindows(uint16_t Xstart, uint16_t Ystart, uint16_t Xend,
+                                      uint16_t Yend) {
+    EPD_SendCommand(0x44);  // SET_RAM_X_ADDRESS_START_END_POSITION
+    EPD_SendData((Xstart * 8) & 0xFF);
+    EPD_SendData(((Xstart * 8) >> 8) & 0xFF);
+    EPD_SendData((Xend * 8) & 0xFF);
+    EPD_SendData(((Xend * 8) >> 8) & 0xFF);
+
+    EPD_SendCommand(0x45);  // SET_RAM_Y_ADDRESS_START_END_POSITION
+    EPD_SendData(Yend & 0xFF);
+    EPD_SendData((Yend >> 8) & 0xFF);
+    EPD_SendData(Ystart & 0xFF);
+    EPD_SendData((Ystart >> 8) & 0xFF);
+}
+
+void CustomLcdDisplay::EPD_SetCursor(uint16_t Xstart, uint16_t Ystart) {
+    EPD_SendCommand(0x4E);
+    EPD_SendData((Xstart * 8) & 0xFF);
+    EPD_SendData(((Xstart * 8) >> 8) & 0xFF);
+
+    EPD_SendCommand(0x4F);
+    EPD_SendData(Ystart & 0xFF);
+    EPD_SendData((Ystart >> 8) & 0xFF);
 }
 
 // =======================================================
 // Init
 // =======================================================
 void CustomLcdDisplay::EPD_Init() {
-    EPD_PowerOn();
-    vTaskDelay(pdMS_TO_TICKS(10));
     set_rst_1();
-    vTaskDelay(pdMS_TO_TICKS(10));
+    vTaskDelay(pdMS_TO_TICKS(50));
     set_rst_0();
-    vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelay(pdMS_TO_TICKS(2));
     set_rst_1();
-    vTaskDelay(pdMS_TO_TICKS(10));
+    vTaskDelay(pdMS_TO_TICKS(50));
+
+    read_busy();
+    EPD_SendCommand(0x12);  // SWRESET
+    read_busy();
+
+    EPD_SendCommand(0x18);
+    EPD_SendData(0x80);
+
+    EPD_SendCommand(0x0C);  // Booster soft start
+    EPD_SendData(0xAE);
+    EPD_SendData(0xC7);
+    EPD_SendData(0xC3);
+    EPD_SendData(0xC0);
+    EPD_SendData(0x80);
+
+    EPD_SendCommand(0x01);  // Driver output control
+    EPD_SendData((Height - 1) % 256);
+    EPD_SendData((Height - 1) / 256);
+    EPD_SendData(0x02);
+
+    EPD_SendCommand(0x3C);  // BorderWavefrom
+    EPD_SendData(0x01);
+
+    EPD_SendCommand(0x11);  // data entry mode
+    EPD_SendData(0x01);
+
+    EPD_SendCommand(0x44);  // set Ram-X address start/end position
+    EPD_SendData(0x00);
+    EPD_SendData(0x00);
+    EPD_SendData((Width - 1) % 256);
+    EPD_SendData((Width - 1) / 256);
+
+    EPD_SendCommand(0x45);  // set Ram-Y address start/end position
+    EPD_SendData((Height - 1) % 256);
+    EPD_SendData((Height - 1) / 256);
+    EPD_SendData(0x00);
+    EPD_SendData(0x00);
+
+    EPD_SendCommand(0x4E);  // set RAM x address count to 0
+    EPD_SendData(0x00);
+    EPD_SendData(0x00);
+    EPD_SendCommand(0x4F);  // set RAM y address count to 0
+    EPD_SendData(0x00);
+    EPD_SendData(0x00);
+
+    read_busy();
+}
+
+void CustomLcdDisplay::EPD_Init_Partial() {
+    set_rst_1();
+    vTaskDelay(pdMS_TO_TICKS(50));
+    set_rst_0();
+    vTaskDelay(pdMS_TO_TICKS(2));
+    set_rst_1();
+    vTaskDelay(pdMS_TO_TICKS(50));
 
     read_busy();
 
-    //ssd2683 init for otp
-    EPD_SendCommand(0x00);
-    EPD_SendData(0x2F);
-    EPD_SendData(0x2E);
+    EPD_SendCommand(0x18);
+    EPD_SendData(0x80);
 
-    EPD_SendCommand(0xE9);
-    EPD_SendData(0x01);
+    EPD_SendCommand(0x3C);
+    EPD_SendData(0x80);
+
+    // Match EPD_Display_Partial(0, 0, 800, 480): X uses byte columns 0..99
+    // (encoded as 0..792), and the Y window is 479..0. Keep this helper's
+    // Xstart, Ystart, Xend, Yend argument order.
+    EPD_SetWindows(0, 0, Width / 8 - 1, Height - 1);
+    EPD_SetCursor(0, 0);
+
     read_busy();
 }
 
@@ -740,310 +756,21 @@ void CustomLcdDisplay::EPD_Clear() {
     memset(buffer, 0xFF, lcd_spi_data.buffer_len);
 }
 
-static inline void pack_1bpp_to_2683(uint8_t in, uint8_t& out0, uint8_t& out1)
-{
-    uint8_t b0 = 0, b1 = 0;
-
-    for (uint8_t i = 0; i < 8; i++) {
-        uint8_t bit = (in >> (7 - i)) & 0x01;
-
-        if (i < 4) {
-            b0 |= bit << (8 - 2 * (i + 1));   // i=0..3 -> shift 6,4,2,0
-        } else {
-            b1 |= bit << (14 - 2 * i);        // i=4..7 -> shift 6,4,2,0
-        }
-    }
-
-    out0 = b0;
-    out1 = b1;
-}
-
+// Full refresh. Both RAM buffers are loaded (0x24 new + 0x26 old) so that
+// subsequent partial updates have a valid base image.
 void CustomLcdDisplay::EPD_Display() {
-    unsigned int row, col;
-    unsigned int pcnt;
-    unsigned char temp1,temp2,tempvalue;
-
-    const int bytes_per_row_1bpp = (Width + 7) >> 3;       // 400 -> 50
-    const int bytes_per_row_out  = bytes_per_row_1bpp * 2; // 100
-
-    // 行缓冲：400 像素单色 -> 2bpp demo 格式后，每行 100 字节
-    std::vector<uint8_t> line(bytes_per_row_out);
-
-    EPD_SendCommand(0x40);
-    read_busy();
-
-    temp1=EPD_RecvData(); 
-    ESP_LOGI(TAG, "[EPD_Display]temp1 %d", temp1);
-  
-    if(temp1<=5)
-      tempvalue=232;  // -24
-
-
-    else if(temp1<=10)
-      tempvalue=235;   // -21
-
-
-    else if(temp1<=20)
-      tempvalue=238;   // -18
-
-
-    else if(temp1<=30)
-      tempvalue=241;   // -15
-
-
-    else if(temp1<=127)
-      tempvalue=244;    // -12
-    
-    else
-      tempvalue=232;
-
-    EPD_SendCommand(0xE0); 
-    EPD_SendData(0x02);
-    EPD_SendCommand(0xE6);  
-    EPD_SendData(tempvalue);
-    
-    EPD_SendCommand(0xA5);      
-    read_busy();
-    vTaskDelay(pdMS_TO_TICKS(10));
-  
-    EPD_SendCommand(0x10);
-
-     for (int y = 0; y < Height; y++) {
-        const uint8_t* src = tx_buf + y * bytes_per_row_1bpp;
-        uint8_t* dst = line.data();
-
-        for (int xb = 0; xb < bytes_per_row_1bpp; ++xb) {
-            uint8_t o0, o1;
-            pack_1bpp_to_2683(src[xb], o0, o1);
-            *dst++ = o0;
-            *dst++ = o1;
-        }
-
-        // 一行一发：只做一次 SPI transaction
-        writeBytes(line.data(), bytes_per_row_out);
-    }
-
+    EPD_SendCommand(0x24);
+    writeBytes(tx_buf, lcd_spi_data.buffer_len);
+    EPD_SendCommand(0x26);
+    writeBytes(tx_buf, lcd_spi_data.buffer_len);
     EPD_TurnOnDisplay();
-}
-#if 0
-void bitInterleave(unsigned char bytes1, unsigned char bytes2) {
-   
-    unsigned short result=0;
-
-    for (int i = 0; i < 8; i++) {
-      
-        result |= ((bytes1 >> (7 - i)) & 1) << (2 * (7-i)+1);
-        result |= ((bytes2 >> (7 - i)) & 1) << (2 * (7-i));
-       
-        if(i == 3)
-          EPD_SendData(result >> 8);
-        
-        //ESP_LOGI(TAG, "[bitInterleave] 0x%x",);
-        if(i == 7)
-          EPD_SendData(result);
-
-        //ESP_LOGI(TAG, "[bitInterleave] 0x%x");
-    }
-}
-#endif
-
-#if 0
-    //  prev_buffer / tx_buffer 是整屏 1bpp buffer，行优先：Height * bytes_per_row_1bpp
-    // prev_buffer 对应旧图，tx_buffer 对应新图
-    for (int i = 0; i < Height; i++) {
-        const uint8_t* prev_row = prev_buffer + i * bytes_per_row_1bpp;
-        const uint8_t* tx_row   = tx_buf   + i * bytes_per_row_1bpp;
-
-        for (int j = 0; j < bytes_per_row_1bpp; j++) {
-            uint8_t b1 = prev_row[j];
-            uint8_t b2 = tx_row[j];
-
-            // 等价 bitInterleave(b1, b2) 的 16-bit result（先发高字节再发低字节）
-            uint16_t result = 0;
-            for (int k = 0; k < 8; k++) {
-                // 原代码：((bytes1 >> (7-k)) & 1) << (2*(7-k)+1)
-                //         ((bytes2 >> (7-k)) & 1) << (2*(7-k))
-                const int src_bit = 7 - k;
-                const int dst_bit0 = 2 * src_bit;     // even: bytes2
-                const int dst_bit1 = 2 * src_bit + 1; // odd : bytes1
-
-                result |= ((uint16_t)((b1 >> src_bit) & 1u)) << dst_bit1;
-                result |= ((uint16_t)((b2 >> src_bit) & 1u)) << dst_bit0;
-            }
-
-            // bitInterleave 在 i==3 时写高字节，在 i==7 时写低字节 -> 高字节先发
-            line[2 * j + 0] = (uint8_t)(result >> 8);
-            line[2 * j + 1] = (uint8_t)(result & 0xFF);
-        }
-
-        // 一行一发：只做一次 SPI transaction
-        writeBytes(line.data(), bytes_per_row_out);
-    }
-#endif
-
-void CustomLcdDisplay::bitInterleave(unsigned char bytes1, unsigned char bytes2) {
-   
-    unsigned short result=0;
-    
-
-    
-    for (int i = 0; i < 8; i++) {
-      
-        result |= ((bytes1 >> (7 - i)) & 1) << (2 * (7-i)+1);
-        result |= ((bytes2 >> (7 - i)) & 1) << (2 * (7-i));
-       
-        if(i == 3)
-          EPD_SendData(result >> 8);
-     
-        if(i == 7)
-          EPD_SendData(result);
-    }
-}
-
-
-
-void CustomLcdDisplay::WRITE_WHITE_TO_HLINE()
-{
-  unsigned int i,j,pcnt,pcnt1;
-  
-    EPD_SendCommand(0x10);   // DTM1 Write
-    read_busy();
-                
-  pcnt = 0;
- 
-  for(i=0; i <300; i++)
-  {
-    for(j=0; j<50; j++)
-    {    
-        if(j < 25)
-        bitInterleave(0xFF,0x00);
-        else 
-        bitInterleave(0xFF,0xFF);
-    }        
-  }
-}
-
-void CustomLcdDisplay::WRITE_HLINE_TO_VLINE()
-{
-  unsigned int i,j,pcnt,pcnt1;
-    EPD_SendCommand(0x10);   // DTM1 Write
-    read_busy();
-                
-  pcnt = 0;
- 
-  for(i=0; i <300; i++)
-  {  
-          for(j=0; j<50; j++)
-          {
-             if(i<150 && j < 25)
-             {
-               bitInterleave(0x00,0x00);
-             }
-             else if(i >=150 && j <25 )
-             {
-               bitInterleave(0x00,0xFF);
-             }
-             else if(i <150 && j>= 25)
-             {
-                bitInterleave(0xFF,0x00);
-             }
-             else
-             {
-                bitInterleave(0xFF,0xFF);
-             }
-          }    
-  }
-  
- 
-
-}
-
-
-void CustomLcdDisplay::WRITE_VLINE_TO_HLINE()
-{
-  unsigned int i,j,pcnt,pcnt1;
-
-    EPD_SendCommand(0x10);   // DTM1 Write
-    read_busy();              
-  pcnt = 0;
- 
-  for(i=0; i <300; i++)
-  {
-    
-          for(j=0; j<50; j++)
-          {
-            
-             if(i<150 && j < 25)
-             {
-               bitInterleave(0x00,0x00);
-             }
-             else if(i >= 150 && j < 25 )
-             {
-               bitInterleave(0xFF,0x00);
-             }
-             else if(i < 150 && j>= 25)
-             {
-                bitInterleave(0x00,0xFF);
-             }
-             else
-             {
-                bitInterleave(0xFF,0xFF);
-             }
-             
-          
-          }   
-          
-         
-  }
-  
- 
-
 }
 
 void CustomLcdDisplay::EPD_DisplayPart() {
-    const int bytes_per_row_1bpp = (Width + 7) >> 3;       // 400 -> 50
-    const int bytes_per_row_out  = bytes_per_row_1bpp * 2; // 100
-
-    std::vector<uint8_t> line(bytes_per_row_out);
-
-    EPD_SendCommand(0x10);
-    read_busy();
-
-    //  prev_buffer / tx_buffer 是整屏 1bpp buffer，行优先：Height * bytes_per_row_1bpp
-    // prev_buffer 对应旧图，tx_buffer 对应新图
-    for (int i = 0; i < Height; i++) {
-        const uint8_t* prev_row = prev_buffer + i * bytes_per_row_1bpp;
-        const uint8_t* tx_row   = tx_buf   + i * bytes_per_row_1bpp;
-
-        for (int j = 0; j < bytes_per_row_1bpp; j++) {
-            uint8_t b1 = prev_row[j];
-            uint8_t b2 = tx_row[j];
-
-            // 等价 bitInterleave(b1, b2) 的 16-bit result（先发高字节再发低字节）
-            uint16_t result = 0;
-            for (int k = 0; k < 8; k++) {
-                // 原代码：((bytes1 >> (7-k)) & 1) << (2*(7-k)+1)
-                //         ((bytes2 >> (7-k)) & 1) << (2*(7-k))
-                const int src_bit = 7 - k;
-                const int dst_bit0 = 2 * src_bit;     // even: bytes2
-                const int dst_bit1 = 2 * src_bit + 1; // odd : bytes1
-
-                result |= ((uint16_t)((b1 >> src_bit) & 1u)) << dst_bit1;
-                result |= ((uint16_t)((b2 >> src_bit) & 1u)) << dst_bit0;
-            }
-
-            // bitInterleave 在 i==3 时写高字节，在 i==7 时写低字节 -> 高字节先发
-            line[2 * j + 0] = (uint8_t)(result >> 8);
-            line[2 * j + 1] = (uint8_t)(result & 0xFF);
-        }
-
-        // 一行一发：只做一次 SPI transaction
-        writeBytes(line.data(), bytes_per_row_out);
-    }
-
-    EPD_TurnOnDisplay();
+    EPD_SendCommand(0x24);
+    writeBytes(tx_buf, lcd_spi_data.buffer_len);
+    EPD_TurnOnDisplayPart();
 }
-
 
 void CustomLcdDisplay::EPD_DrawColorPixel(uint16_t x, uint16_t y, uint8_t color) {
     if (x >= (uint16_t)Width || y >= (uint16_t)Height) return;

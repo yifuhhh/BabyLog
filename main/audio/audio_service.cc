@@ -1,5 +1,6 @@
 #include "audio_service.h"
 #include <esp_log.h>
+#include <esp_heap_caps.h>
 #include <cstring>
 
 #include "common/sleep_manager.h"
@@ -65,14 +66,42 @@ void AudioService::Start() {
 
     esp_timer_start_periodic(audio_power_timer_, 1000000);
 
-#if CONFIG_USE_AUDIO_PROCESSOR
-    /* Start the audio input task */
-    xTaskCreatePinnedToCore([](void* arg) {
+    TaskFunction_t audio_input_task = [](void* arg) {
         AudioService* audio_service = (AudioService*)arg;
         audio_service->AudioInputTask();
         vTaskDelete(NULL);
-    }, "audio_input", 2048 * 3, this, 8, &audio_input_task_handle_, 0);
+    };
+    BaseType_t audio_input_core = tskNO_AFFINITY;
+    uint32_t audio_input_stack_size = 2048 * 2;
+#if CONFIG_USE_AUDIO_PROCESSOR
+    audio_input_core = 0;
+    audio_input_stack_size = 2048 * 3;
+#endif
 
+    audio_input_task_handle_ = nullptr;
+#if CONFIG_SPIRAM && CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY
+    constexpr uint32_t kAudioInputExternalStackSize = 8 * 1024;
+    StackType_t* external_stack = static_cast<StackType_t*>(heap_caps_malloc(
+        kAudioInputExternalStackSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    StaticTask_t* task_buffer = static_cast<StaticTask_t*>(heap_caps_malloc(
+        sizeof(StaticTask_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    if (external_stack != nullptr && task_buffer != nullptr) {
+        audio_input_task_handle_ = xTaskCreateStaticPinnedToCore(
+            audio_input_task, "audio_input", kAudioInputExternalStackSize, this, 8,
+            external_stack, task_buffer, audio_input_core);
+    }
+    if (audio_input_task_handle_ == nullptr) {
+        heap_caps_free(external_stack);
+        heap_caps_free(task_buffer);
+        ESP_LOGW(TAG, "Failed to allocate audio input stack in PSRAM; using internal RAM");
+    }
+#endif
+    if (audio_input_task_handle_ == nullptr) {
+        xTaskCreatePinnedToCore(audio_input_task, "audio_input", audio_input_stack_size,
+            this, 8, &audio_input_task_handle_, audio_input_core);
+    }
+
+#if CONFIG_USE_AUDIO_PROCESSOR
     /* Start the audio output task */
     xTaskCreate([](void* arg) {
         AudioService* audio_service = (AudioService*)arg;
@@ -80,13 +109,6 @@ void AudioService::Start() {
         vTaskDelete(NULL);
     }, "audio_output", 2048 * 2, this, 4, &audio_output_task_handle_);
 #else
-    /* Start the audio input task */
-    xTaskCreate([](void* arg) {
-        AudioService* audio_service = (AudioService*)arg;
-        audio_service->AudioInputTask();
-        vTaskDelete(NULL);
-    }, "audio_input", 2048 * 2, this, 8, &audio_input_task_handle_);
-
     /* Start the audio output task */
     xTaskCreate([](void* arg) {
         AudioService* audio_service = (AudioService*)arg;
@@ -469,6 +491,8 @@ void AudioService::EnableWakeWordDetection(bool enable) {
             }
             wake_word_initialized_ = true;
         }
+        codec_->EnableInput(true);
+        audio_input_need_warmup_ = true;
         wake_word_->Start();
         xEventGroupSetBits(event_group_, AS_EVENT_WAKE_WORD_RUNNING);
     } else {

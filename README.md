@@ -4,31 +4,29 @@ An ESP32-S3 e-paper baby-monitoring notepad that logs feeding, excreting, and sl
 
 ## Hardware
 
-- **MCU**: ESP32-S3 (16MB flash, 8MB PSRAM)
-- **Display**: 4.2" e-paper (400×300, SSD1683 driver)
-- **Audio**: ES8311 codec (I2S, 16kHz, 2-channel — mic + reference)
-- **RTC**: PCF8563
-- **NFC**: GT23SC6699
-- **Buttons**: UP (GPIO39), DOWN (GPIO18), BOOT/Confirm (GPIO0)
+Target board: [Waveshare ESP32-S3-ePaper-3.97](https://github.com/waveshareteam/ESP32-S3-ePaper-3.97).
+
+- **MCU**: ESP32-S3R8 (16MB flash, 8MB octal PSRAM)
+- **Display**: 3.97" monochrome e-paper (800×480, 1bpp), SPI3
+- **Audio**: ES8311 codec, 24kHz I2S, microphone input and speaker output
+- **RTC**: PCF85063 at I2C address `0x51`
+- **Power**: TG28 (AXP2101-compatible) PMIC at I2C address `0x34`
+- **Controls**: rotary wheel Up/Down/Press on GPIO4/GPIO6/GPIO5, BOOT on GPIO0, and active-high PWR on GPIO1
+- **Shared I2C bus**: SDA=GPIO41, SCL=GPIO42
 
 ## Features
 
-- **3-column baby log** — Feeding (喂奶), Excreting (排泄), Sleeping (睡眠) — displayed on e-paper with timestamps
-- **Bilingual (Chinese/English)** — Settings menu (long-press UP) toggles display language and voice recognition language; choice persists in NVS
-- **Offline voice command recognition** — Long-press BOOT to start push-to-talk; MultiNet7 recognizes natural phrases in the active language (7 Chinese, 18 English variants), no cloud/WiFi required
-- **Welcome page (first boot)** — QR code WiFi setup: scan the on-screen QR code with a phone, connect, and the device auto-detects the connection. Language selection also on first boot.
-- **NTP time sync** — When WiFi is connected, the system clock synchronizes with `pool.ntp.org` / `time.nist.gov` every 24 hours and updates the PCF8563 RTC. Date/time display follows the active language (Chinese: `年月日`, English: `Mon DD YYYY`).
-- **Entry persistence** — BabyLog entries are saved to NVS flash and restored after reboot, so logged data is never lost.
-- **Button navigation** — UP/DOWN to switch active column, short-click BOOT to confirm column selection
-- **Power off** — Long-press DOWN (≈1s) shows a confirmation message; press BOOT (HOME) to confirm, or any other button to cancel. The screen clears to white before power is cut. When the device is off, press DOWN to power on (the DOWN button is hardware-wired to the power circuit). On USB power the chip enters deep sleep (lower power); on battery it cuts VBAT entirely.
-- **Auto-stacking entries** — LVGL flex column layout with CJK font (SourceHanSansSC)
-- **Power optimization** — Event-driven e-ink refresh (on button press, voice input, or every 1 hour), automatic light sleep via ESP-IDF PM, WiFi/Bluetooth off
-- **Smart LED control** — Active-LOW LED on GPIO3 with software PWM:
-  - **OFF** when idle (no USB, not pressing BOOT)
-  - **Breathing** at 2/3 max brightness when charging (2.2s cycle)
-  - **Solid ON** at 70% brightness when battery is full
-  - **Solid ON** at 70% brightness when BOOT button is pressed
-- **Charge status monitoring** — Periodic GPIO polling detects charging/full/no-power states
+- **3-column baby log** — Feeding (喂奶), Excreting (排泄), Sleeping (睡眠), laid out for the 800×480 panel with per-column scrolling
+- **Centered screensaver** — Large bold clock, smaller date, and five centered last-action rows showing relative elapsed time; dates are retained internally so intervals remain correct across midnight
+- **Bilingual (Chinese/English)** — Settings menu (long-press Up) toggles display language and voice recognition language; choice persists in NVS
+- **Offline voice command recognition** — Long-press the wheel or BOOT to start listening; MultiNet7 recognizes natural phrases in the active language without cloud/WiFi access
+- **Welcome page (first boot)** — Language selection and QR-code WiFi setup, with automatic connection detection
+- **NTP time sync** — When WiFi is connected, the system clock synchronizes with `pool.ntp.org` / `time.nist.gov` every 24 hours and updates the PCF85063 RTC
+- **Entry persistence** — Entries save both a full date/time epoch and their visible `HH:MM` timestamp in NVS and are restored after reboot
+- **Button navigation** — Wheel Up/Down scrolls one entry at a time in the active column; short-press the wheel or BOOT to select the next column
+- **Power off** — Long-press Down or click PWR for confirmation; long-press PWR to power off immediately. The display clears before the PMIC cuts power
+- **Power optimization** — Event-driven e-paper refresh, an hourly full refresh, automatic light sleep, and an idle screensaver
+- **Charge status monitoring** — Periodic PMIC polling updates battery percentage, external-power, charging, and full states
 
 ## Voice Commands
 
@@ -62,11 +60,11 @@ Multiple natural phrasings are recognized per category. The display normalizes e
 
 ## Settings Menu
 
-Long-press the **UP** button (≈1s) to open the Settings menu. Use UP/DOWN to navigate and BOOT to select.
+Long-press **Up** (≈1s) to open the Settings menu. Use wheel Up/Down to navigate and wheel Press or BOOT to select.
 
 - **Language** — toggles between `中文` (Chinese) and `English`. Changes the column header labels and the voice command language immediately; persisted across reboots in NVS.
 - **Reset WiFi** — re-enters the WiFi setup flow (QR code on screen) without affecting the language setting. Useful for changing networks after the first boot.
-- **Back** — returns to the BabyLog page (also reachable by switching the active item to Back and pressing BOOT).
+- **Back** — returns to the BabyLog page when selected with wheel Press or BOOT.
 
 ## Build & Flash
 
@@ -88,7 +86,7 @@ idf.py -p /dev/cu.usbmodem21101 flash
 
 - `CONFIG_SR_MN_CN_MULTINET7_QUANT=y` — enables Chinese MultiNet7 command recognition
 - `CONFIG_SR_MN_EN_MULTINET7_QUANT=y` — enables English MultiNet7 command recognition (both models are packaged so language can be switched at runtime)
-- `CONFIG_BOARD_TYPE_BABYLOG_S3_EPAPER_4_2=y` — board selection
+- `CONFIG_BOARD_TYPE_BABYLOG_S3_EPAPER_3_97=y` — Waveshare board selection
 - `CONFIG_PM_ENABLE=y` — enables ESP-IDF power management for automatic light sleep
 - `CONFIG_FREERTOS_USE_TICKLESS_IDLE=y` — tickless idle for lower power consumption
 - Partition table: `partitions/v2/16m.csv` — includes a 6MB `model` partition (SPIFFS) for esp-sr models (fits both Chinese and English MultiNet7 models)
@@ -101,17 +99,17 @@ idf.py -p /dev/cu.usbmodem21101 flash
 
 ```
 main/
-├── application.cc/h          — App entry, voice command routing, push-to-talk
+├── application.cc/h          — App entry and voice command routing
 ├── audio/
 │   ├── audio_service.cc/h    — Audio pipeline, wake-word feed
 │   └── wake_words/
 │       └── esp_command_recognizer.cc/h  — Offline MultiNet7 command recognizer (CN+EN dual model)
 ├── boards/
-│   ├── babylog-s3-epaper-4.2/          — Board config, button wiring, display
-│   └── babylog/                        — NFC driver
+│   └── babylog-s3-epaper-3.97/          — Waveshare pinout, controls, PMIC, RTC, and e-paper driver
 ├── display/
 │   ├── lcd_display.cc/h               — Display setup, page registry
 │   ├── pages/babylog/                  — BabyLog 3-column page UI (language-aware headers, NVS persistence)
+│   ├── pages/screensaver/              — Centered clock, date, and relative-time last actions
 │   ├── pages/settings/                 — Settings menu (language toggle, reset WiFi)
 │   └── pages/welcome/                  — Welcome page (first-boot language + QR code WiFi setup)
 └── components/78__xiaozhi-fonts/       — Icon & CJK fonts
@@ -119,10 +117,10 @@ main/
 
 ## How It Works
 
-1. **Push-to-talk**: Long-press BOOT (1s) → recognizer initializes (~1s) → listens for up to 12s
-2. **Recognition**: MultiNet7 matches speech against registered pinyin commands
-3. **Routing**: Detected command (Chinese phrase) → `BabyLogPage::RecognizeIntent()` → matched to feeding/excreting/sleeping category → entry added with timestamp to active column
-4. **Display**: E-paper refreshes with updated entries stacked in each column
+1. **Voice input**: Long-press the wheel or BOOT (1s) → recognizer initializes (~1s) → listens for up to 12s
+2. **Recognition**: MultiNet7 matches speech against the commands registered for the active language
+3. **Routing**: Detected command → `BabyLogPage::RecognizeIntent()` → feeding/excreting/sleeping category → entry added with its full date/time and visible timestamp
+4. **Display**: The appropriate e-paper region refreshes with the updated entries; periodic full refreshes limit ghosting
 
 ## License
 

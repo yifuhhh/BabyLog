@@ -10,15 +10,19 @@
 #include <lvgl.h>
 
 LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
+LV_FONT_DECLARE(SourceHanSansSC_Medium_slim);
 
 namespace {
 
 constexpr char kTag[] = "SettingsPage";
 
-// BUILTIN_TEXT_FONT (SourceHanSansSC) covers both CJK and Latin glyphs.
-constexpr int kTitleH = 30;
-constexpr int kItemH = 50;
-constexpr int kItemY0 = kTitleH + 10;
+constexpr int kScreenWidth = 800;
+constexpr int kScreenHeight = 480;
+constexpr int kTitleH = 72;
+constexpr int kItemW = 600;
+constexpr int kItemH = 72;
+constexpr int kItemX = (kScreenWidth - kItemW) / 2;
+constexpr int kItemY0 = 110;
 
 }  // namespace
 
@@ -35,20 +39,20 @@ void SettingsPage::Build() {
     }
 
     screen_ = lv_obj_create(nullptr);
-    lv_obj_set_size(screen_, 400, 300);
+    lv_obj_set_size(screen_, kScreenWidth, kScreenHeight);
     lv_obj_set_style_bg_color(screen_, lv_color_make(0xFF, 0xFF, 0xFF), 0);
     lv_obj_set_style_pad_all(screen_, 0, 0);
     lv_obj_set_style_border_width(screen_, 0, 0);
 
     // Title bar.
     lv_obj_t* title = lv_label_create(screen_);
-    lv_obj_set_style_text_font(title, &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(title, &SourceHanSansSC_Medium_slim, 0);
     lv_obj_set_style_text_color(title, lv_color_make(0x00, 0x00, 0x00), 0);
     lv_label_set_text(title, "Settings / 设置");
-    lv_obj_set_pos(title, 8, 6);
+    lv_obj_set_pos(title, 32, 22);
 
     lv_obj_t* divider = lv_obj_create(screen_);
-    lv_obj_set_size(divider, 400, 2);
+    lv_obj_set_size(divider, kScreenWidth, 2);
     lv_obj_set_pos(divider, 0, kTitleH);
     lv_obj_set_style_bg_color(divider, lv_color_make(0x80, 0x80, 0x80), 0);
     lv_obj_set_style_border_width(divider, 0, 0);
@@ -56,46 +60,46 @@ void SettingsPage::Build() {
 
     // Item 0 — Language toggle.
     items_[0] = lv_obj_create(screen_);
-    lv_obj_set_size(items_[0], 392, kItemH);
-    lv_obj_set_pos(items_[0], 4, kItemY0);
+    lv_obj_set_size(items_[0], kItemW, kItemH);
+    lv_obj_set_pos(items_[0], kItemX, kItemY0);
     lv_obj_set_style_border_width(items_[0], 0, 0);
     lv_obj_set_style_radius(items_[0], 4, 0);
-    lv_obj_set_style_pad_all(items_[0], 6, 0);
+    lv_obj_set_style_pad_all(items_[0], 16, 0);
     lv_obj_set_flex_flow(items_[0], LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(items_[0], LV_FLEX_ALIGN_SPACE_BETWEEN,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
     item_labels_[0] = lv_label_create(items_[0]);
-    lv_obj_set_style_text_font(item_labels_[0], &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(item_labels_[0], &SourceHanSansSC_Medium_slim, 0);
     lv_label_set_text(item_labels_[0], "Language / 语言");
 
     lang_value_label_ = lv_label_create(items_[0]);
-    lv_obj_set_style_text_font(lang_value_label_, &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(lang_value_label_, &SourceHanSansSC_Medium_slim, 0);
     lv_label_set_text(lang_value_label_, "中文");
 
     // Item 1 — Reset WiFi.
     items_[1] = lv_obj_create(screen_);
-    lv_obj_set_size(items_[1], 392, kItemH);
-    lv_obj_set_pos(items_[1], 4, kItemY0 + kItemH + 6);
+    lv_obj_set_size(items_[1], kItemW, kItemH);
+    lv_obj_set_pos(items_[1], kItemX, kItemY0 + kItemH + 20);
     lv_obj_set_style_border_width(items_[1], 0, 0);
     lv_obj_set_style_radius(items_[1], 4, 0);
-    lv_obj_set_style_pad_all(items_[1], 6, 0);
+    lv_obj_set_style_pad_all(items_[1], 16, 0);
 
     item_labels_[1] = lv_label_create(items_[1]);
-    lv_obj_set_style_text_font(item_labels_[1], &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(item_labels_[1], &SourceHanSansSC_Medium_slim, 0);
     lv_label_set_text(item_labels_[1], "Reset WiFi / 重置WiFi");
     lv_obj_center(item_labels_[1]);
 
     // Item 2 — Back.
     items_[2] = lv_obj_create(screen_);
-    lv_obj_set_size(items_[2], 392, kItemH);
-    lv_obj_set_pos(items_[2], 4, kItemY0 + 2 * (kItemH + 6));
+    lv_obj_set_size(items_[2], kItemW, kItemH);
+    lv_obj_set_pos(items_[2], kItemX, kItemY0 + 2 * (kItemH + 20));
     lv_obj_set_style_border_width(items_[2], 0, 0);
     lv_obj_set_style_radius(items_[2], 4, 0);
-    lv_obj_set_style_pad_all(items_[2], 6, 0);
+    lv_obj_set_style_pad_all(items_[2], 16, 0);
 
     item_labels_[2] = lv_label_create(items_[2]);
-    lv_obj_set_style_text_font(item_labels_[2], &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(item_labels_[2], &SourceHanSansSC_Medium_slim, 0);
     lv_label_set_text(item_labels_[2], "Back / 返回");
     lv_obj_center(item_labels_[2]);
 

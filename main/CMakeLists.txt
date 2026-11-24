@@ -24,13 +24,11 @@ set(SOURCES
     "boards/common/button.cc"
     "boards/common/i2c_bus_lock.cc"
     "boards/common/i2c_device.cc"
-    "boards/babylog/babylog_nfc.cc"
-    "boards/babylog-s3-epaper-4.2/board_power_bsp.cc"
-    "boards/babylog-s3-epaper-4.2/charge_status.cc"
-    "boards/babylog-s3-epaper-4.2/custom_lcd_display.cc"
-    "boards/babylog-s3-epaper-4.2/i2c_power_hook.cc"
-    "boards/babylog-s3-epaper-4.2/rtc_pcf8563.cc"
-    "boards/babylog-s3-epaper-4.2/babylog-s3-epaper-4.2.cc"
+    "boards/common/axp2101.cc"
+    "boards/babylog-s3-epaper-3.97/charge_status.cc"
+    "boards/babylog-s3-epaper-3.97/custom_lcd_display.cc"
+    "boards/babylog-s3-epaper-3.97/rtc_pcf85063.cc"
+    "boards/babylog-s3-epaper-3.97/babylog-s3-epaper-3.97.cc"
 )
 
 set(INCLUDE_DIRS
@@ -50,8 +48,8 @@ idf_component_register(
 target_compile_definitions(
     ${COMPONENT_LIB}
     PRIVATE
-    BOARD_TYPE=\"babylog-s3-epaper-4.2\"
-    BOARD_NAME=\"babylog-s3-epaper-4.2\"
+    BOARD_TYPE=\"babylog-s3-epaper-3.97\"
+    BOARD_NAME=\"babylog-s3-epaper-3.97\"
     BUILTIN_TEXT_FONT=SourceHanSansSC_Regular_slim
     BUILTIN_ICON_FONT=font_babylog_16_1
 )

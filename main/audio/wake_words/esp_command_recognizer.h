@@ -8,7 +8,12 @@
 #include <vector>
 
 #include "wake_word.h"
+
+#include <esp_afe_sr_iface.h>
+#include <esp_afe_sr_models.h>
 #include <esp_mn_iface.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 // Offline fixed-command speech recognition using esp-sr MultiNet7.
 //
@@ -20,8 +25,9 @@
 // spoken baby-care command via OnWakeWordDetected, which routes it to the
 // BabyLog page).
 //
-// No AFE/audio-processor is required: raw 16 kHz microphone chunks are fed
-// directly to MultiNet, mirroring the upstream EspWakeWord pattern.
+// A single-microphone AFE provides noise suppression, VAD, and AGC. Audio
+// feeding and processed-audio detection run in separate tasks, as required by
+// the ESP-SR pipeline; raw 16 kHz audio remains a fallback if AFE setup fails.
 class EspCommandRecognizer : public WakeWord {
 public:
     EspCommandRecognizer() = default;
@@ -65,8 +71,14 @@ private:
 
     bool InitSlot(ModelSlot& slot, srmodel_list_t* models,
                   const char* keyword, const CommandDef* cmds, size_t cmd_count);
+    // Instantiate the given language's MultiNet model on first use. Only the
+    // active language is kept resident: both models together exhaust the
+    // internal RAM that the AFE and FreeRTOS task control blocks still need.
+    bool EnsureLanguageReady(const std::string& lang);
     void RegisterCommands(const ModelSlot& slot);
     const ModelSlot& ActiveSlot() const;
+    void DetectionTask();
+    void ProcessAudio(const int16_t* data, size_t samples);
 
     AudioCodec* codec_ = nullptr;
     srmodel_list_t* models_ = nullptr;
@@ -74,6 +86,11 @@ private:
 
     ModelSlot cn_;
     ModelSlot en_;
+    const esp_afe_sr_iface_t* afe_iface_ = nullptr;
+    esp_afe_sr_data_t* afe_data_ = nullptr;
+    TaskHandle_t detection_task_ = nullptr;
+    StackType_t* detection_stack_ = nullptr;
+    StaticTask_t* detection_tcb_ = nullptr;
     std::string active_lang_ = "cn";   // currently bound model
     std::string desired_lang_ = "cn";   // requested language; applied once models load
 

@@ -8,6 +8,9 @@
 #include "audio_service.h"
 #include "device_state.h"
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+
 class Application {
 public:
     static Application& GetInstance() {
@@ -25,6 +28,12 @@ public:
     bool SetDeviceState(DeviceState state);
 
     void Schedule(std::function<void()>&& callback);
+
+    // Run `job` on the internal-stack dispatcher task. Required for work that
+    // touches SPI flash/NVS (e.g. speech-model loading or saving entries):
+    // PSRAM-stack tasks assert in spi_flash, and the button callback runs on
+    // the small esp_timer task stack.
+    bool Post(std::function<void()>&& job);
     void PlaySound(const std::string_view& sound);
     void PlaySound(const std::string_view& sound, int duration_ms);
     void MuteSound();
@@ -73,6 +82,7 @@ private:
 
     std::atomic<DeviceState> state_{kDeviceStateUnknown};
     std::atomic<bool> listening_{false};
+    QueueHandle_t work_queue_ = nullptr;
     AudioService audio_service_;
     std::string language_ = "cn";
 };

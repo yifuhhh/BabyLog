@@ -14,23 +14,28 @@
 #include <lvgl.h>
 
 LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
+LV_FONT_DECLARE(SourceHanSansSC_Medium_slim);
 
 namespace {
 
 constexpr char kTag[] = "WelcomePage";
 
-constexpr int kScreenWidth = 400;
-constexpr int kScreenHeight = 300;
-constexpr int kTitleH = 30;
+constexpr int kScreenWidth = 800;
+constexpr int kScreenHeight = 480;
+constexpr int kTitleH = 72;
+constexpr int kItemWidth = 600;
+constexpr int kItemHeight = 74;
+constexpr int kItemX = (kScreenWidth - kItemWidth) / 2;
+constexpr int kItemY0 = 170;
+constexpr int kItemPitch = 100;
 
-// QR code rendering constants.  A URL like "http://192.168.4.1" encodes as a
-// small QR (version ~3, 29 modules).  We cap at version 10 (57 modules) and
-// scale 3px/module (max 171×171) which fits the 400×300 e-paper.
-constexpr int kQrScale = 3;
+// A version-10 QR code has 57 modules. Five pixels per module keeps even the
+// largest supported code above the status labels on the 800×480 panel.
+constexpr int kQrScale = 5;
 constexpr int kQrMaxModules = 57;  // version 10
-constexpr int kQrMaxPixels = kQrMaxModules * kQrScale;  // 171
+constexpr int kQrMaxPixels = kQrMaxModules * kQrScale;  // 285
 
-// Static canvas buffer (RGB565 = 2 bytes/pixel).  ~58 KB, too large for stack.
+// Static canvas buffer (RGB565 = 2 bytes/pixel), too large for stack.
 static uint8_t qr_canvas_buf[kQrMaxPixels * kQrMaxPixels * 2];
 
 // Pointer to the active WelcomePage instance so the C-style QR display
@@ -88,10 +93,10 @@ void WelcomePage::Build() {
 void WelcomePage::BuildLanguageStep() {
     // Title
     lv_obj_t* title = lv_label_create(screen_);
-    lv_obj_set_style_text_font(title, &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(title, &SourceHanSansSC_Medium_slim, 0);
     lv_obj_set_style_text_color(title, lv_color_make(0x00, 0x00, 0x00), 0);
     lv_label_set_text(title, "Welcome / 欢迎");
-    lv_obj_set_pos(title, 8, 6);
+    lv_obj_set_pos(title, 32, 22);
 
     lv_obj_t* divider = lv_obj_create(screen_);
     lv_obj_set_size(divider, kScreenWidth, 2);
@@ -101,24 +106,21 @@ void WelcomePage::BuildLanguageStep() {
     lv_obj_set_style_pad_all(divider, 0, 0);
 
     lv_obj_t* subtitle = lv_label_create(screen_);
-    lv_obj_set_style_text_font(subtitle, &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(subtitle, &SourceHanSansSC_Medium_slim, 0);
     lv_obj_set_style_text_color(subtitle, lv_color_make(0x40, 0x40, 0x40), 0);
     lv_label_set_text(subtitle, "Choose Language / 选择语言");
-    lv_obj_set_pos(subtitle, 8, kTitleH + 12);
-
-    // Two language options
-    const int item_y0 = kTitleH + 50;
+    lv_obj_set_pos(subtitle, 32, 96);
     const char* labels[2] = {"中文", "English"};
     for (int i = 0; i < 2; ++i) {
         lang_items_[i] = lv_obj_create(screen_);
-        lv_obj_set_size(lang_items_[i], kScreenWidth - 16, 50);
-        lv_obj_set_pos(lang_items_[i], 8, item_y0 + i * 56);
+        lv_obj_set_size(lang_items_[i], kItemWidth, kItemHeight);
+        lv_obj_set_pos(lang_items_[i], kItemX, kItemY0 + i * kItemPitch);
         lv_obj_set_style_border_width(lang_items_[i], 0, 0);
         lv_obj_set_style_radius(lang_items_[i], 4, 0);
-        lv_obj_set_style_pad_all(lang_items_[i], 6, 0);
+        lv_obj_set_style_pad_all(lang_items_[i], 16, 0);
 
         lang_labels_[i] = lv_label_create(lang_items_[i]);
-        lv_obj_set_style_text_font(lang_labels_[i], &BUILTIN_TEXT_FONT, 0);
+        lv_obj_set_style_text_font(lang_labels_[i], &SourceHanSansSC_Medium_slim, 0);
         lv_label_set_text(lang_labels_[i], labels[i]);
         lv_obj_center(lang_labels_[i]);
     }
@@ -134,10 +136,10 @@ void WelcomePage::BuildWifiStep() {
     lv_obj_add_flag(wifi_step_, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t* title = lv_label_create(wifi_step_);
-    lv_obj_set_style_text_font(title, &BUILTIN_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(title, &SourceHanSansSC_Medium_slim, 0);
     lv_obj_set_style_text_color(title, lv_color_make(0x00, 0x00, 0x00), 0);
     lv_label_set_text(title, "WiFi Setup / WiFi设置");
-    lv_obj_set_pos(title, 8, 6);
+    lv_obj_set_pos(title, 32, 22);
 
     lv_obj_t* divider = lv_obj_create(wifi_step_);
     lv_obj_set_size(divider, kScreenWidth, 2);
@@ -154,13 +156,13 @@ void WelcomePage::BuildWifiStep() {
     lv_obj_set_style_text_font(wifi_ssid_label_, &BUILTIN_TEXT_FONT, 0);
     lv_obj_set_style_text_color(wifi_ssid_label_, lv_color_make(0x00, 0x00, 0x00), 0);
     lv_label_set_text(wifi_ssid_label_, "AP: ---");
-    lv_obj_set_pos(wifi_ssid_label_, 8, kScreenHeight - 56);
+    lv_obj_set_pos(wifi_ssid_label_, 32, kScreenHeight - 72);
 
     wifi_status_label_ = lv_label_create(wifi_step_);
     lv_obj_set_style_text_font(wifi_status_label_, &BUILTIN_TEXT_FONT, 0);
     lv_obj_set_style_text_color(wifi_status_label_, lv_color_make(0x40, 0x40, 0x40), 0);
     lv_label_set_text(wifi_status_label_, "Scan QR / BOOT=skip");
-    lv_obj_set_pos(wifi_status_label_, 8, kScreenHeight - 30);
+    lv_obj_set_pos(wifi_status_label_, 32, kScreenHeight - 40);
 }
 
 void WelcomePage::DrawQrModules(esp_qrcode_handle_t qr) {
@@ -197,7 +199,7 @@ void WelcomePage::DrawQrModules(esp_qrcode_handle_t qr) {
 
     // Center horizontally below the title bar.
     int px = (kScreenWidth - canvas_size) / 2;
-    int py = kTitleH + 8;
+    int py = kTitleH + 16;
     lv_obj_set_pos(qr_canvas_, px, py);
 
     lv_obj_invalidate(qr_canvas_);
