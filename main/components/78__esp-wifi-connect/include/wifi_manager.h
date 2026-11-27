@@ -70,6 +70,16 @@ public:
     void StartStation();   // Non-blocking, auto-stops config AP if active
     void StopStation();    // Non-blocking
     
+    // Pause the active station for a low-power sleep (screensaver): the
+    // driver is stopped with esp_wifi_stop() but stays initialized, and the
+    // netif/event handlers survive. Returns false if no station is active
+    // (or the config AP is running, which must stay alive).
+    bool SuspendStationForSleep();
+    // Restart a station suspended by SuspendStationForSleep(); the STA_START
+    // fast-connect path reconnects automatically. Returns false if there is
+    // nothing to resume or the driver failed to restart (stays suspended).
+    bool ResumeStationFromSleep();
+    
     bool IsConnected() const;
     std::string GetSsid() const;
     std::string GetIpAddress() const;

@@ -98,6 +98,10 @@ public:
     bool IsAfeWakeWord();
 
     void EnableWakeWordDetection(bool enable);
+    // Stop wake-word detection and free the recognizer's models (see
+    // WakeWord::ReleaseModels). A later EnableWakeWordDetection(true)
+    // re-initializes the recognizer from flash.
+    void ReleaseWakeWordModels();
     void EnableVoiceProcessing(bool enable);
     void EnableAudioTesting(bool enable);
     void EnableDeviceAec(bool enable);

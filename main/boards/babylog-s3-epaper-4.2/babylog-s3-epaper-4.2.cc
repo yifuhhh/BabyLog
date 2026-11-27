@@ -192,6 +192,9 @@ private:
         display_->SwitchPage(UiPageId::BabyLog);
         display_->RequestUrgentRefresh();
         screensaver_wake_guard_until_ms_ = GetNowMs() + kNavLongPressMs + 300;
+        // Restart a station suspended by the screensaver (posted; runs on
+        // the internal-stack dispatcher after any pending suspend job).
+        Application::GetInstance().OnScreensaverWake();
         return true;
     }
 
@@ -492,6 +495,11 @@ private:
         if (self->ShouldEnterScreensaver(GetNowMs())) {
             self->display_->SwitchPage(UiPageId::Screensaver);
             self->display_->RequestUrgentRefresh();
+            // Suspend Wi-Fi (and release the speech models) when running on
+            // battery to maximize standby time; USB-docked keeps everything
+            // alive. Runs on the esp_timer task, so it only posts a job.
+            const bool on_battery = !self->charge_status_.Get().power_present;
+            Application::GetInstance().OnScreensaverEntered(on_battery);
         }
     }
 

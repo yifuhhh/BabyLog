@@ -477,6 +477,21 @@ void AudioService::EnableWakeWordDetection(bool enable) {
     }
 }
 
+void AudioService::ReleaseWakeWordModels() {
+    if (wake_word_ == nullptr || !wake_word_initialized_) {
+        return;
+    }
+    // Stop feeding before freeing: clear the running bit right after Stop()
+    // so the audio task drops out of the feed loop. The remaining race (the
+    // task already inside Feed()/GetFeedSize()) is closed by the recognizer's
+    // own mutex, which ReleaseModels() holds while destroying the models.
+    wake_word_->Stop();
+    xEventGroupClearBits(event_group_, AS_EVENT_WAKE_WORD_RUNNING);
+    wake_word_->ReleaseModels();
+    wake_word_initialized_ = false;
+    ESP_LOGI(TAG, "Wake word models released");
+}
+
 void AudioService::EnableVoiceProcessing(bool enable) {
     ESP_LOGD(TAG, "%s voice processing", enable ? "Enabling" : "Disabling");
     if (enable) {

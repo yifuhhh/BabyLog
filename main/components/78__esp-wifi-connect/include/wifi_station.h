@@ -47,6 +47,18 @@ public:
     void AddAuth(const std::string &&ssid, const std::string &&password);
     void Start();
     void Stop();
+    // Pause the station for a low-power sleep (screensaver): stops the
+    // scan/reconnect machinery and the driver via esp_wifi_stop(), keeping
+    // the netif and event handlers alive (the driver stays initialized).
+    // Returns true if the station was connected, so the caller can emit one
+    // Disconnected notification; the DISCONNECTED event raised by the stop
+    // itself is absorbed while suspended.
+    bool SuspendForSleep();
+    // Restart a station suspended by SuspendForSleep(): esp_wifi_start()
+    // re-triggers the STA_START fast-connect path. Returns false (and stays
+    // suspended) if the driver fails to start; a later wake retries.
+    bool ResumeFromSleep();
+    bool IsSuspended() const { return suspended_; }
     bool IsConnected();
     bool WaitForConnected(int timeout_ms = 10000);
     int8_t GetRssi();
@@ -98,6 +110,7 @@ private:
     std::function<void()> on_scan_begin_;
     std::vector<WifiApRecord> connect_queue_;
     bool was_connected_ = false;  // Track if we were connected before disconnection
+    bool suspended_ = false;      // Paused by SuspendForSleep(); absorbs scan/disconnect events
 
     void HandleScanResult();
     void StartConnect();

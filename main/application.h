@@ -5,6 +5,9 @@
 #include <functional>
 #include <string_view>
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+
 #include "audio_service.h"
 #include "device_state.h"
 
@@ -25,6 +28,12 @@ public:
     bool SetDeviceState(DeviceState state);
 
     void Schedule(std::function<void()>&& callback);
+    // Run `job` on the internal-stack dispatcher task (created early in
+    // Initialize, while internal RAM is still plentiful). Button callbacks
+    // run on the small esp_timer task stack, which cannot hold the ~4 KB the
+    // recognizer needs, and model loading touches SPI flash. Returns false
+    // if the queue is full.
+    bool Post(std::function<void()>&& job);
     void PlaySound(const std::string_view& sound);
     void PlaySound(const std::string_view& sound, int duration_ms);
     void MuteSound();
@@ -67,12 +76,27 @@ public:
     // connects. Polls every 24 hours and updates the RTC on each sync.
     void StartSntp();
 
+    // Screensaver power hooks (called from the board's screensaver timer
+    // and key handlers). OnScreensaverEntered suspends the WiFi station and
+    // releases the speech models when running on battery (the freed internal
+    // RAM keeps the wake-time esp_wifi_start() safe); while USB-docked or in
+    // WiFi config mode everything stays resident. OnScreensaverWake restarts
+    // a station suspended this way. Both are asynchronous: the work runs on
+    // the Post() dispatcher, and FIFO ordering resolves enter/wake races.
+    void OnScreensaverEntered(bool on_battery);
+    void OnScreensaverWake();
+
 private:
     Application();
     ~Application();
 
     std::atomic<DeviceState> state_{kDeviceStateUnknown};
     std::atomic<bool> listening_{false};
+    QueueHandle_t work_queue_ = nullptr;
+    // Set when OnScreensaverEntered actually suspended the station; cleared
+    // (or kept, if the resume failed) by OnScreensaverWake. Only touched
+    // inside dispatcher jobs, so plain atomics suffice.
+    std::atomic<bool> screensaver_wifi_suspended_{false};
     AudioService audio_service_;
     std::string language_ = "cn";
 };

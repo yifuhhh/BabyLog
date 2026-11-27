@@ -24,6 +24,11 @@ public:
     // Select the active recognition language (e.g. "cn"/"en"). Default no-op
     // for recognizers that only support one language.
     virtual void SetLanguage(const std::string& lang) { (void)lang; }
+    // Free all internally-allocated model state (workspaces, command lists,
+    // mmap'd model data). After this the recognizer is uninitialized: a
+    // later Initialize() reloads everything before Start()/Feed() work.
+    // Default no-op for recognizers that own no models.
+    virtual void ReleaseModels() {}
 };
 
 #endif

@@ -37,6 +37,30 @@ void Application::Initialize() {
     auto& board = Board::GetInstance();
     SetDeviceState(kDeviceStateStarting);
 
+    // Internal-stack dispatcher for flash/NVS/model work (Post). Its stack is
+    // allocated early, while internal RAM is still plentiful; later
+    // allocators (MultiNet, Wi-Fi) leave no contiguous internal block for
+    // task stacks. Button callbacks run on the small esp_timer task stack
+    // and must not run heavy work inline.
+    work_queue_ = xQueueCreate(4, sizeof(std::function<void()>));
+    if (work_queue_ == nullptr) {
+        ESP_LOGE(kTag, "Failed to create work queue");
+    } else {
+        QueueHandle_t queue = work_queue_;  // captured by the task below
+        if (xTaskCreate([](void* arg) {
+                QueueHandle_t q = static_cast<QueueHandle_t>(arg);
+                while (true) {
+                    std::function<void()>* job_ptr = nullptr;
+                    if (xQueueReceive(q, &job_ptr, portMAX_DELAY) == pdTRUE) {
+                        (*job_ptr)();
+                        delete job_ptr;
+                    }
+                }
+            }, "work_dispatch", 4096, queue, 5, nullptr) != pdPASS) {
+            ESP_LOGE(kTag, "Failed to create work dispatcher");
+        }
+    }
+
     // Configure automatic light sleep: CPU drops to 10 MHz when idle and
     // enters light sleep if no task is ready. This dramatically reduces power
     // consumption when the e-paper is not being refreshed.
@@ -65,7 +89,13 @@ void Application::Initialize() {
     // WakeWord interface so AudioService's existing feed path drives it.
     auto recognizer = std::make_unique<EspCommandRecognizer>();
     recognizer->OnWakeWordDetected([](const std::string& command) {
-        Application::GetInstance().OnCommandDetected(command);
+        // The audio input task runs on a PSRAM-unfriendly context and its
+        // stack cannot hold the rendering/persistence OnCommandDetected does;
+        // dispatch on the internal-stack worker instead.
+        std::string cmd = command;
+        Application::GetInstance().Post([cmd] {
+            Application::GetInstance().OnCommandDetected(cmd);
+        });
     });
     audio_service_.SetWakeWord(std::move(recognizer));
 
@@ -114,6 +144,21 @@ void Application::Schedule(std::function<void()>&& callback) {
     }
 }
 
+bool Application::Post(std::function<void()>&& job) {
+    if (work_queue_ == nullptr) {
+        return false;
+    }
+    // The queue byte-copies its items, which would bypass std::function's
+    // copy constructor and double-free the captured state. Queue a plain
+    // pointer instead; the dispatcher deletes it after running it.
+    auto* job_ptr = new std::function<void()>(std::move(job));
+    if (xQueueSend(work_queue_, &job_ptr, 0) != pdTRUE) {
+        delete job_ptr;
+        return false;
+    }
+    return true;
+}
+
 void Application::PlaySound(const std::string_view& sound) {
     audio_service_.PlaySound(sound);
 }
@@ -139,7 +184,14 @@ void Application::StartListening() {
         return;
     }
     ESP_LOGI(kTag, "Start listening (push-to-talk)");
-    audio_service_.EnableWakeWordDetection(true);
+    // Button callbacks run on the small esp_timer task stack (3.5 KB), which
+    // cannot hold the ~4 KB the recognizer's Initialize() needs — and after
+    // a screensaver wake the models may need a full reload. Run listening
+    // startup on the internal-stack dispatcher instead.
+    if (!Post([this] { audio_service_.EnableWakeWordDetection(true); })) {
+        ESP_LOGE(kTag, "Work queue full; cannot start listening");
+        listening_.store(false, std::memory_order_release);
+    }
 }
 
 void Application::StopListening() {
@@ -180,7 +232,11 @@ void Application::SetLanguage(const std::string& lang) {
     Settings s(kLangNamespace, true);
     s.SetString(kLangKey, language_);
 
-    audio_service_.SetWakeWordLanguage(language_);
+    // Switching language may lazily load the other MultiNet model, which
+    // touches SPI flash; run that on the internal-stack dispatcher instead
+    // of the caller's (button) task.
+    std::string lang_copy = language_;
+    Post([this, lang_copy] { audio_service_.SetWakeWordLanguage(lang_copy); });
     ESP_LOGI(kTag, "Language set to %s", language_.c_str());
 }
 
@@ -256,6 +312,49 @@ std::string Application::GetApSsid() const {
 
 std::string Application::GetApWebUrl() const {
     return WifiManager::GetInstance().GetApWebUrl();
+}
+
+void Application::OnScreensaverEntered(bool on_battery) {
+    Post([this, on_battery] {
+        // USB-docked: keep Wi-Fi and the speech models resident — no battery
+        // pressure, and a docked session expects continuous connectivity.
+        if (!on_battery) {
+            return;
+        }
+        auto& wifi = WifiManager::GetInstance();
+        // The config AP portal must keep serving while the screensaver is up
+        // (re-check here: the mode can change between the callback and now).
+        if (wifi.IsConfigMode()) {
+            return;
+        }
+        // Release the speech models BEFORE stopping Wi-Fi: esp_wifi_start()
+        // re-runs HT attach, whose coex timer allocation is what aborts
+        // once internal RAM is exhausted with the models resident (the bug
+        // that forced v2 to never stop Wi-Fi). Freeing first guarantees the
+        // internal RAM for the wake-time restart. The next push-to-talk
+        // reloads the models (~1-2 s extra first response).
+        audio_service_.ReleaseWakeWordModels();
+        bool suspended = wifi.SuspendStationForSleep();
+        if (suspended) {
+            ESP_LOGI(kTag, "Screensaver: WiFi suspended (models released)");
+        }
+        screensaver_wifi_suspended_.store(suspended);
+    });
+}
+
+void Application::OnScreensaverWake() {
+    Post([this] {
+        if (!screensaver_wifi_suspended_.load()) {
+            return;
+        }
+        // FIFO queueing guarantees a pending enter job has already run, so
+        // this cannot clobber a suspend that has not happened yet.
+        bool resumed = WifiManager::GetInstance().ResumeStationFromSleep();
+        if (resumed) {
+            ESP_LOGI(kTag, "Screensaver wake: WiFi resumed");
+        }
+        screensaver_wifi_suspended_.store(!resumed);
+    });
 }
 
 void Application::StartSntp() {

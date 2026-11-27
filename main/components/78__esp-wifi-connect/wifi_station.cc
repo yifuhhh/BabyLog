@@ -689,6 +689,7 @@ void WifiStation::Stop() {
     force_scan_ = false;
     ip_fast_attempt_ = false;
     ip_fast_ready_ = false;
+    suspended_ = false;
 
     // Clear connected bit
     xEventGroupClearBits(event_group_, WIFI_EVENT_CONNECTED);
@@ -696,6 +697,61 @@ void WifiStation::Stop() {
     // Set stopped event AFTER cleanup is complete to unblock WaitForConnected
     // This ensures no race condition with subsequent WiFi operations
     xEventGroupSetBits(event_group_, WIFI_EVENT_STOPPED);
+}
+
+bool WifiStation::SuspendForSleep() {
+    if (suspended_) {
+        return false;
+    }
+    // Set the flag first so the DISCONNECTED event raised by the teardown
+    // below is absorbed by the handler instead of triggering reconnects,
+    // scans or notifications.
+    suspended_ = true;
+
+    // Stop the retry machinery (mirrors Stop()'s order, minus handler and
+    // netif teardown, which stay alive across the suspend).
+    if (timer_handle_ != nullptr) {
+        esp_timer_stop(timer_handle_);
+    }
+    if (fast_timer_handle_ != nullptr) {
+        esp_timer_stop(fast_timer_handle_);
+    }
+    xEventGroupClearBits(event_group_, WIFI_EVENT_SCAN_DONE_BIT);
+
+    bool was_connected = (xEventGroupGetBits(event_group_) & WIFI_EVENT_CONNECTED) != 0;
+    was_connected_ = false;  // the manager emits the single Disconnected notify
+
+    esp_wifi_scan_stop();
+    esp_wifi_disconnect();
+    esp_wifi_stop();
+
+    xEventGroupClearBits(event_group_, WIFI_EVENT_CONNECTED);
+    // WIFI_EVENT_STOPPED stays cleared: the station is paused, not stopped.
+
+    ESP_LOGI(TAG, "WiFi station suspended for sleep (was_connected=%d)", was_connected);
+    return was_connected;
+}
+
+bool WifiStation::ResumeFromSleep() {
+    if (!suspended_) {
+        return true;
+    }
+    // Clear the flag BEFORE esp_wifi_start() so the events it raises
+    // (STA_START -> fast connect, possibly a failing auth DISCONNECTED)
+    // flow through the normal handlers. On failure the flag is restored:
+    // the station stays suspended and the next wake retries.
+    suspended_ = false;
+    reconnect_count_ = 0;
+    scan_current_interval_microseconds_ = scan_min_interval_microseconds_;
+
+    esp_err_t err = esp_wifi_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_wifi_start() failed on resume: %s", esp_err_to_name(err));
+        suspended_ = true;
+        return false;
+    }
+    ESP_LOGI(TAG, "WiFi station resumed from sleep");
+    return true;
 }
 
 void WifiStation::OnScanBegin(std::function<void()> on_scan_begin) {
@@ -767,6 +823,9 @@ bool WifiStation::WaitForConnected(int timeout_ms) {
 }
 
 void WifiStation::HandleScanResult() {
+    if (suspended_) {
+        return;  // a scan completed while suspending; ignore the results
+    }
     uint16_t ap_num = 0;
     esp_wifi_scan_get_ap_num(&ap_num);
     wifi_ap_record_t *ap_records = (wifi_ap_record_t *)malloc(ap_num * sizeof(wifi_ap_record_t));
@@ -1016,9 +1075,19 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t event_base, int32
             this_->on_scan_begin_();
         }
     } else if (event_id == WIFI_EVENT_SCAN_DONE) {
+        if (this_->suspended_) {
+            return;  // a scan finished just as we suspended; drop it
+        }
         xEventGroupSetBits(this_->event_group_, WIFI_EVENT_SCAN_DONE_BIT);
         this_->HandleScanResult();
     } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (this_->suspended_) {
+            // The disconnect came from SuspendForSleep()'s teardown (or a
+            // stale attempt): absorb it so the retry/scan machinery and the
+            // disconnected notify stay quiet. ResumeFromSleep() re-arms.
+            this_->was_connected_ = false;
+            return;
+        }
         int64_t t_ms = esp_timer_get_time() / 1000;
         auto* disc = static_cast<wifi_event_sta_disconnected_t*>(event_data);
         int reason = disc ? static_cast<int>(disc->reason) : -1;

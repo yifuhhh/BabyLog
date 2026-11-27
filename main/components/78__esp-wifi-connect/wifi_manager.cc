@@ -176,6 +176,34 @@ void WifiManager::StopStation() {
     mutex_.lock();
 }
 
+bool WifiManager::SuspendStationForSleep() {
+    bool was_connected = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!initialized_ || !station_active_ || !station_) {
+            return false;
+        }
+        if (station_->IsSuspended()) {
+            return true;  // already suspended (duplicate enter callback)
+        }
+        ESP_LOGI(TAG, "Suspending station for sleep");
+        was_connected = station_->SuspendForSleep();
+    }
+    // NotifyEvent takes mutex_ internally; invoke it outside the lock.
+    if (was_connected) {
+        NotifyEvent(WifiEvent::Disconnected);
+    }
+    return true;
+}
+
+bool WifiManager::ResumeStationFromSleep() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!initialized_ || !station_active_ || !station_) {
+        return false;
+    }
+    return station_->ResumeFromSleep();
+}
+
 bool WifiManager::IsConnected() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return station_active_ && station_ && station_->IsConnected();

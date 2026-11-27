@@ -37,6 +37,7 @@ public:
     bool GetWakeWordOpus(std::vector<uint8_t>& opus) override { (void)opus; return false; }
     const std::string& GetLastDetectedWakeWord() const override { return last_command_; }
     void SetLanguage(const std::string& lang) override;
+    void ReleaseModels() override;
 
 private:
     // Baby-care command vocabulary. esp-sr Chinese MultiNet takes pinyin

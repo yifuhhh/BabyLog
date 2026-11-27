@@ -283,18 +283,51 @@ void EspCommandRecognizer::Stop() {
     }
 }
 
-void EspCommandRecognizer::Feed(const std::vector<int16_t>& data) {
-    const ModelSlot& slot = ActiveSlot();
-    if (slot.iface == nullptr || slot.data == nullptr) {
-        return;
+// Free the MultiNet workspaces, the global command list and the mmap'd
+// model list. Called when the screensaver suspends Wi-Fi on battery: the
+// freed internal RAM keeps the wake-time esp_wifi_start() safe (its coex
+// timer allocation is what aborts when the models are resident). The next
+// push-to-talk re-runs Initialize() (~1-2 s extra for the reload).
+//
+// Called with Feed()/GetFeedSize() excluded by buffer_mutex_, so the audio
+// task can no longer touch the slots by the time they are destroyed.
+void EspCommandRecognizer::ReleaseModels() {
+    std::lock_guard<std::mutex> lock(buffer_mutex_);
+    running_.store(false);
+    auto destroy_slot = [](ModelSlot& s) {
+        if (s.data != nullptr && s.iface != nullptr) {
+            s.iface->destroy(s.data);
+        }
+        s.iface = nullptr;
+        s.data = nullptr;
+        s.ready = false;
+    };
+    destroy_slot(cn_);
+    destroy_slot(en_);
+    buffer_.clear();
+    esp_mn_commands_free();  // frees the global esp_mn_root; null-safe
+    if (owns_models_ && models_ != nullptr) {
+        esp_srmodel_deinit(models_);  // unmaps the flash-mapped models
     }
+    models_ = nullptr;
+    owns_models_ = false;
+    ESP_LOGI(TAG, "Speech models released");
+}
 
+void EspCommandRecognizer::Feed(const std::vector<int16_t>& data) {
     std::string detected;
     bool got_result = false;
 
     {
+        // Slot selection and the running check must share the lock with
+        // ReleaseModels(), which destroys the slots: reading the slot before
+        // taking the lock would race the release (use-after-free).
         std::lock_guard<std::mutex> lock(buffer_mutex_);
         if (!running_) {
+            return;
+        }
+        const ModelSlot& slot = ActiveSlot();
+        if (slot.iface == nullptr || slot.data == nullptr) {
             return;
         }
 
@@ -348,6 +381,9 @@ void EspCommandRecognizer::Feed(const std::vector<int16_t>& data) {
 }
 
 size_t EspCommandRecognizer::GetFeedSize() {
+    // Lock shared with ReleaseModels(): the slot must not be destroyed
+    // between ActiveSlot() and the iface dereference below.
+    std::lock_guard<std::mutex> lock(buffer_mutex_);
     const ModelSlot& slot = ActiveSlot();
     if (slot.iface == nullptr || slot.data == nullptr) {
         return 0;
