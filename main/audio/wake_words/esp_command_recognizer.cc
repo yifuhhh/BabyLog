@@ -17,15 +17,58 @@ extern "C" {
 // Chinese baby-care commands. `text` is toneless space-separated pinyin
 // registered with Chinese MultiNet7; `phrase` is the Chinese text handed to
 // BabyLogPage::RecognizeIntent (奶/水 -> feeding, 尿布/臭臭 -> excreting,
-// 睡/醒 -> sleeping).
+// 睡/醒 -> sleeping). Beyond the seven base phrases, many natural spoken
+// variants are registered ("bao bao ..." prefixes, "le" past-tense endings,
+// colloquial synonyms like chi nai / la ba ba / wu shui) because MultiNet7
+// matches the exact registered phrase rather than performing arbitrary
+// transcription, so broader coverage noticeably improves the hit rate.
+// Each phrase gets a UNIQUE command id so the id->phrase lookup in Feed()
+// returns the exact recognized phrase rather than the first variant of a
+// shared id. BabyLogPage::RecognizeIntent routes by keyword, not by id, so
+// the specific id value is irrelevant to category assignment.
 const EspCommandRecognizer::CommandDef EspCommandRecognizer::kCommandsCN[] = {
-    {1, "wei nai",      "喂奶"},
-    {2, "he shui",      "喝水"},
-    {3, "chi fu shi",   "吃辅食"},
-    {4, "huan niao bu", "换尿布"},
-    {5, "la chou chou", "拉臭臭"},
-    {6, "shui jiao",    "睡觉"},
-    {7, "shui xing le", "睡醒了"},
+    {1, "wei nai",              "喂奶"},
+    {2, "he shui",              "喝水"},
+    {3, "chi fu shi",           "吃辅食"},
+    {4, "huan niao bu",         "换尿布"},
+    {5, "la chou chou",         "拉臭臭"},
+    {6, "shui jiao",            "睡觉"},
+    {7, "shui xing le",         "睡醒了"},
+    {8, "chi nai",              "喂奶"},
+    {9, "he nai",               "喂奶"},
+    {10, "he niu nai",          "喂奶"},
+    {11, "chi mi fen",          "吃辅食"},
+    {12, "chi zhou",            "吃辅食"},
+    {13, "bao bao chi nai",     "喂奶"},
+    {14, "bao bao he nai",      "喂奶"},
+    {15, "bao bao he shui",     "喝水"},
+    {16, "wei nai le",          "喂奶"},
+    {17, "he shui le",          "喝水"},
+    {18, "chi nai le",          "喂奶"},
+    {19, "he nai le",           "喂奶"},
+    {20, "huan niao bu le",     "换尿布"},
+    {21, "niao bu shi le",      "换尿布"},
+    {22, "la ba ba",            "拉臭臭"},
+    {23, "la ba ba le",         "拉臭臭"},
+    {24, "la da bian",          "拉臭臭"},
+    {25, "niao niao",           "尿尿"},
+    {26, "niao niao le",        "尿尿"},
+    {27, "bao bao la chou chou", "拉臭臭"},
+    {28, "shui jiao le",        "睡觉"},
+    {29, "shui zhao le",        "睡觉"},
+    {30, "bao bao shui zhao le", "睡觉"},
+    {31, "xing le",             "睡醒了"},
+    {32, "bao bao xing le",     "睡醒了"},
+    {33, "qi chuang le",        "睡醒了"},
+    {34, "wu shui",             "睡觉"},
+    {35, "xiao shui",           "睡觉"},
+    {36, "bao bao he nai le",   "喂奶"},
+    {37, "bao bao he shui le",  "喝水"},
+    {38, "bao bao huan niao bu", "换尿布"},
+    {39, "bao bao la shi le",   "拉臭臭"},
+    {40, "la shi",              "拉臭臭"},
+    {41, "la shi le",           "拉臭臭"},
+    {42, "bao bao la chou chou le", "拉臭臭"},
 };
 
 // English baby-care commands. `text` is space-separated lowercase English
