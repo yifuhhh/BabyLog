@@ -1,0 +1,11 @@
+menu "Xiaozhi Assistant"
+
+config BOARD_TYPE_BABYLOG_S3_EPAPER_4_2
+    bool "babylog-s3-epaper-4.2 FT firmware"
+    default y
+    depends on IDF_TARGET_ESP32S3
+    help
+        This local repository has been reduced to a single FT-only firmware
+        for the babylog-s3-epaper-4.2 board.
+
+endmenu
