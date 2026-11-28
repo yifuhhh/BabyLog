@@ -26,6 +26,23 @@ GPIO5 的上拉由 NOTE4 参考固件在 RTC 驱动初始化时启用；若更�
 
 封装来源含 **嘉立创EDA/EasyEDA官方库（JLCEDA/EasyEDA Official Library）**。对已绑定的 24 种封装独立核对了两种 EDA 文件的 150 个物理焊盘，检查编号、形状、尺寸、位置、方向及 J3 钻孔。当前结果覆盖原理图和封装数据；PCB 布线、天线谐振与实板温升另行验证。[嘉立创EDA](https://lceda.cn/) · [EasyEDA](https://easyeda.com/)
 
+## EasyEDA 原生 DRC（2026-11-27）
+
+首次在 EasyEDA Pro 桌面端执行原理图 DRC，得到 56 项：9 项致命（缺封装）、2 项错误（92 个网络标识没有名称）、45 项警告（40 根单网络导线 + 5 批器件标准化建议）。[首次执行原始日志](EasyEDA-DRC-2026-11-27.txt)
+
+**根因**：KiCad 导入器为全部 92 个电源/地网络标志只写入 `Global Net Name` 属性，没有写 EasyEDA 电气识别所需的 `Name` 属性，导致标志在 EasyEDA 中电气上无效。由此派生两类报告：标志本身报"网络标识没有名称"（92 个，电源页 53 + 功能模块页 39）；失去标志后仅剩 1 个元件引脚的网络报"单网络导线"（40 根，电源页 25 + 功能模块页 15，R1、R2、C4、Q6、U6、U4 等接 GND/3V3 的支路）。
+
+**修复**：为 92 个标志实例补写 `Name` 属性（值等于各自的 `Global Net Name`，属性设为不可见，图面外观与 KiCad 版一致）。修复按 EasyEDA 工程源格式直接编辑 `.epro2` 内的记录流完成，只新增这 92 条属性记录，不动任何导线、元件与符号几何。修复后文件的 SHA-256 为 `956f6aa69515b9704c05cf3c80be62dba5bde307d1a5d6f96ff49e2c375c150b`。
+
+**离线复核**：按 EasyEDA 电气语义（无 `Name` 的标志引脚视为无效）对修复前后文件各做连通性分析。修复前：25 + 15 = 40 个网络仅含 1 个有效元件引脚，与 DRC 的 40 根单网络警告逐项吻合；修复后：两页 121 + 137 个网络均无单有效引脚网络，92 个标志全部携带有效 `Name`。
+
+**保留项**：
+
+- 9 项缺封装致命错误按 `PCB hold` 保留，待物理确认后在 EasyEDA 中绑定（原因见上节"选型与封装"与 [device-audit.csv](device-audit.csv)）。
+- 5 批器件标准化警告为 KiCad 导入属性与立创商城编号不匹配的建议性提示，不影响电气或封装数据，保留不改；如需消除可在 EasyEDA 库中逐个重新匹配器件。
+
+修复后的工程需在 EasyEDA 中关闭旧工程重新打开并重跑 DRC 验证：预期"网络标识没有名称"与"单网络导线"两类报告全部消除，剩余 9 项缺封装与 5 批标准化建议。
+
 ## 复现与对照
 
 | 检查输入 | 实测结果 |
@@ -40,4 +57,4 @@ GPIO5 的上拉由 NOTE4 参考固件在 RTC 驱动初始化时启用；若更�
 kicad-cli sch erc --severity-all --exit-code-violations --format json -o ERC.json BabyLog-v3.kicad_sch
 ```
 
-本次复核的 EasyEDA 工程 SHA-256 为 `ac3f589523eef47e3a8b201bc364d9840f4ce1d0c49a3e2f57a55aea6f789de8`。这里的 ERC 结果来自 KiCad；EasyEDA Pro 桌面端的原生 DRC 尚未执行。
+首次复核的 EasyEDA 工程 SHA-256 为 `ac3f589523eef47e3a8b201bc364d9840f4ce1d0c49a3e2f57a55aea6f789de8`。2026-11-27 晚补做 EasyEDA 原生 DRC 并修复网络标志缺失（见上节），修复后工程 SHA-256 为 `956f6aa69515b9704c05cf3c80be62dba5bde307d1a5d6f96ff49e2c375c150b`。
