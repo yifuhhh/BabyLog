@@ -1,0 +1,327 @@
+  SCH_PAGE 1: 52 元件, 71 网络标志
+  SCH_PAGE 2: 31 元件, 45 网络标志
+  SCH_PAGE 3: 32 元件, 40 网络标志
+== PCB 布线 ==
+3V3 预缝合: 27 ok / 0 失败
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+    [astar I2S_SCLK] pops 超限 300001
+  [布线失败] I2S_SCLK: U4.8 -> U3.6
+    [astar I2S_ASDOUT] pops 超限 300001
+  [布线失败] I2S_ASDOUT: U4.9 -> U3.7
+    [astar I2S_DSDIN] pops 超限 300001
+  [布线失败] I2S_DSDIN: U4.26 -> U3.9
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+    [astar EN] pops 超限 300001
+  [布线失败] EN: U4.3 -> SW3.1
+    [astar TXD0] pops 超限 300001
+  [逃逸失败] PREVGH: FPC1.14
+    [astar UART_RX] 不可达 (pops=17, start=(558, 30) goal=(405, 80) L1goal=0 L4goal=0)
+  [布线失败] UART_RX: J3.4 -> U4.15
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+    [astar USB_DP_RAW] pops 超限 300001
+  [布线失败] USB_DP_RAW: USB1.11 -> USB1.4
+    [astar AC_N] 不可达 (pops=1084, start=(622, 446) goal=(625, 432) L1goal=0 L4goal=0)
+  [布线失败] AC_N: C20.1 -> U3.13
+    [astar AC_P] pops 超限 300001
+  [布线失败] AC_P: C19.1 -> U3.12
+迭代 1/16: 待布 34 STDBY_L,EPD_PWR_EN,CHRG_L,EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,PWR_ON,MIC_N1,3V3_EPD,NFC_FD,I2S_SCLK,I2S_MCLK,PA_PWR_EN,I2S_LRCK,VSL,USB_DN,VSH,VCOM,PREVGL,RXD0,EN,VBUS,PREVGH,RESE_N,GDR,PA_INN,USB_DN_RAW,PA_INP,MIC_N,ADCVREF,DACVREF
+  [逃逸失败] EPD_NRES: FPC1.8
+    [astar EPD_NRES] pops 超限 300001
+  [布线失败] EPD_NRES: U4.17 -> R22.1
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+    [astar PWR_ON] pops 超限 300001
+  [布线失败] PWR_ON: Q2.1 -> SW6.2
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+    [astar NFC_FD] pops 超限 300001
+  [布线失败] NFC_FD: U4.7 -> U6.5
+  [逃逸失败] NFC_PWR_EN: U4.23
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+    [astar RXD0] pops 超限 300001
+  [布线失败] RXD0: J3.6 -> U4.36
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+    [astar PA_INP] pops 超限 300001
+  [布线失败] PA_INP: C19.2 -> U5.3
+    [astar MIC_N] pops 超限 300001
+  [布线失败] MIC_N: C18.2 -> U3.17
+    [astar DACVREF] 不可达 (pops=67, start=(625, 435) goal=(608, 467) L1goal=0 L4goal=0)
+  [布线失败] DACVREF: U3.14 -> C15.1
+迭代 2/16: 待布 26 EPD_PWR_EN,EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,RTC_INT,VBAT,MIC_P1,3V3_EPD,NFC_FD,I2C_SDA,I2S_ASDOUT,STDBY_H,VSL,VSH,VCOM,PREVGL,AVDD_3V3,PREVGH,RESE_N,GDR,PA_INN,MIC_P,ADCVREF
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] VBAT: SW1.1
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+    [astar NFC_FD] pops 超限 300001
+    [astar STDBY_H] pops 超限 300001
+  [布线失败] STDBY_H: U4.39 -> Q7.3
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+  [逃逸失败] MIC_P: U3.18
+    [astar MIC_N] pops 超限 300001
+  [布线失败] MIC_N: C18.2 -> U3.17
+迭代 3/16: 待布 19 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,PWR_ON,MIC_N1,3V3_EPD,NFC_PWR_EN,I2S_MCLK,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR,MIC_P
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+    [astar MIC_P] pops 超限 300001
+  [布线失败] MIC_P: C17.2 -> U3.18
+    [astar MIC_N] pops 超限 300001
+  [布线失败] MIC_N: C18.2 -> U3.17
+迭代 4/16: 待布 17 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,MIC_N1,3V3_EPD,VSL,VSH,VCOM,PREVGL,AVDD_3V3,PREVGH,RESE_N,GDR,MIC_P
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 5/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 6/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 7/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 8/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 9/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 10/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 11/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 12/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 13/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 14/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 15/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+  [逃逸失败] EPD_NRES: FPC1.8
+  [逃逸失败] EPD_SDA: FPC1.3
+  [逃逸失败] EPD_SCK: FPC1.5
+  [逃逸失败] EPD_NCS: FPC1.6
+  [逃逸失败] EPD_NDC: FPC1.7
+  [逃逸失败] EPD_BUSY: FPC1.9
+  [逃逸失败] 3V3_EPD: FPC1.1,FPC1.19
+  [逃逸失败] VSL: FPC1.12
+  [逃逸失败] VSH: FPC1.11
+  [逃逸失败] VCOM: FPC1.13
+  [逃逸失败] PREVGL: FPC1.15
+  [逃逸失败] PREVGH: FPC1.14
+  [逃逸失败] RESE_N: FPC1.17
+  [逃逸失败] GDR: FPC1.16
+迭代 16/16: 待布 14 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,EPD_BUSY,3V3_EPD,VSL,VSH,VCOM,PREVGL,PREVGH,RESE_N,GDR
+终审轮 1: 过孔违例网 DACVREF
+信号网 86 个, 失败 14
+  [缝合孔失败] USB1.1 (GND) @(-44.8,-22.5)
+  [缝合孔失败] USB1.8 (GND) @(-42.2,-22.2)
+  [缝合孔失败] USB1.15 (GND) @(-42.2,-25.8)
+  [缝合孔失败] R17.2 (GND) @(-38.6,-21.9)
+  [缝合孔失败] R24.2 (GND) @(-28.5,-23.6)
+  [缝合孔失败] Q7.2 (GND) @(-37.0,-14.9)
+  [缝合孔失败] Q2.2 (GND) @(-41.5,-3.5)
+  [缝合孔失败] U2.2 (GND) @(-42.0,0.2)
+  [缝合孔失败] Q9.2 (GND) @(-35.5,24.5)
+  [缝合孔失败] R35.2 (GND) @(-38.0,25.4)
+  [缝合孔失败] U4.1 (GND) @(-12.7,-31.7)
+  [缝合孔失败] U4.41 (GND) @(12.7,-16.3)
+  [缝合孔失败] C24.2 (GND) @(16.0,-31.4)
+  [缝合孔失败] C32.2 (GND) @(17.6,-31.8)
+  [缝合孔失败] C6.2 (GND) @(-30.5,28.9)
+  [缝合孔失败] C9.2 (GND) @(-31.0,17.4)
+  [缝合孔失败] C10.2 (GND) @(-31.0,19.4)
+  [缝合孔失败] C8.2 (GND) @(-31.0,13.4)
+  [缝合孔失败] C11.2 (GND) @(-31.0,15.4)
+  [缝合孔失败] U3.5 (GND) @(28.7,11.2)
+  [缝合孔失败] U3.10 (GND) @(30.8,10.7)
+  [缝合孔失败] C12.2 (GND) @(26.4,16.9)
+  [缝合孔失败] C13.2 (GND) @(28.2,16.9)
+  [缝合孔失败] U5.7 (GND) @(32.6,3.6)
+  [缝合孔失败] C22.2 (GND) @(26.6,-3.3)
+  [缝合孔失败] FPC1.18 (GND) @(2.8,37.7)
+缝合孔 GND: 55 ok / 26 失败
+写出: BabyLog.epru (11243 行), BabyLog.epro (236678 字节)
+校验: 11243 行, ID重复 0
+PCB 元件数 115, 丝印重叠 0 处
+校验结果: PASS

@@ -1,0 +1,319 @@
+  SCH_PAGE 1: 52 元件, 71 网络标志
+  SCH_PAGE 2: 31 元件, 45 网络标志
+  SCH_PAGE 3: 32 元件, 40 网络标志
+== PCB 布线 ==
+3V3 预缝合: 27 ok / 0 失败
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar I2S_SCLK] pops 超限 300001
+    [astar ADC_BAT] pops 超限 300001
+    [astar I2S_DSDIN] pops 超限 300001
+  [布线失败] I2S_DSDIN: U4.26 -> U3.9
+    [astar I2S_LRCK] pops 超限 300001
+    [astar VCOM] 不可达 (pops=836, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] KEY_ENTER: U4.27
+    [astar RXD0] pops 超限 300001
+  [逃逸失败] TXD0: U4.37
+    [astar PREVGH] 不可达 (pops=844, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+  [逃逸失败] UART_RX: U4.15
+    [astar UART_RX] 不可达 (pops=18, start=(558, 30) goal=(405, 80) L1goal=0 L4goal=0)
+  [布线失败] UART_RX: J3.4 -> U4.15
+    [astar RESE_N] 不可达 (pops=1612, start=(382, 494) goal=(513, 613) L1goal=0 L4goal=0)
+  [布线失败] RESE_N: FPC1.17 -> Q10.2
+    [astar GDR] 不可达 (pops=1243, start=(378, 494) goal=(504, 598) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+    [astar USB_DP_RAW] pops 超限 300001
+  [布线失败] USB_DP_RAW: USB1.11 -> USB1.4
+    [astar MIC_N] pops 超限 300001
+  [布线失败] MIC_N: C18.2 -> U3.17
+  [逃逸失败] USB_CC1: R17.1
+    [astar AC_P] pops 超限 300001
+  [布线失败] AC_P: C19.1 -> U3.12
+迭代 1/16: 待布 31 STDBY_L,EPD_PWR_EN,CHRG_L,EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,EPD_NDC,PWR_ON,MIC_N1,3V3_EPD,NFC_FD,I2S_ASDOUT,ADC_BAT,PA_PWR_EN,I2S_DSDIN,I2S_LRCK,VSL,VCOM,KEY_ENTER,PREVGL,UART_TX,EN,AVDD_3V3,TXD0,VBUS,PREVGH,RESE_N,USB_DN_RAW,USB_DP_RAW,MIC_N
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar 3V3_EPD] pops 超限 600001
+  [布线失败] 3V3_EPD: L2.1 -> FPC1.19
+    [astar 3V3_EPD] 不可达 (pops=1500, start=(390, 494) goal=(318, 494) L1goal=0 L4goal=0)
+  [布线失败] 3V3_EPD: FPC1.19 -> FPC1.1
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] KEY_ENTER: U4.27
+    [astar KEY_ENTER] pops 超限 300001
+    [astar VBUS] pops 超限 300001
+  [布线失败] VBUS: U1.4 -> USB1.9
+    [astar VBUS] 不可达 (pops=71, start=(39, 153) goal=(17, 151) L1goal=0 L4goal=0)
+  [布线失败] VBUS: USB1.9 -> USB1.2
+    [astar PREVGH] 不可达 (pops=827, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1140, start=(378, 494) goal=(493, 598) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+    [astar USB_DP_RAW] 不可达 (pops=166, start=(106, 80) goal=(39, 145) L1goal=0 L4goal=0)
+  [布线失败] USB_DP_RAW: R1.1 -> USB1.11
+    [astar USB_DP_RAW] pops 超限 300001
+  [布线失败] USB_DP_RAW: USB1.11 -> USB1.4
+    [astar MIC_N] pops 超限 300001
+  [布线失败] MIC_N: C18.2 -> U3.17
+    [astar MIC_N] pops 超限 300001
+  [布线失败] MIC_N: C18.2 -> U3.17
+迭代 2/16: 待布 19 EPD_PWR_EN,EPD_NRES,EPD_SCK,EPD_NCS,PWR_ON,MIC_N1,3V3_EPD,NFC_FD,ADC_BAT,I2S_DSDIN,VSL,USB_DN,VCOM,PREVGL,VBUS,PREVGH,RESE_N,USB_DN_RAW,MIC_P
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=870, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] PREVGL: R28.1
+    [astar EN] pops 超限 300001
+  [布线失败] EN: U4.3 -> SW3.1
+    [astar PREVGH] 不可达 (pops=1156, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(504, 602) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 3/16: 待布 12 STDBY_L,EPD_NRES,EPD_SCK,EPD_NCS,USB_DP,VSL,USB_DN,VCOM,PREVGL,PREVGH,RESE_N,SW_EPD
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=867, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+    [astar PREVGH] 不可达 (pops=820, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 4/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=867, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_SCK] pops 超限 600001
+  [布线失败] EPD_SCK: U4.20 -> FPC1.5
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] PREVGL: R28.1
+    [astar PREVGH] 不可达 (pops=1156, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 5/16: 待布 9 EPD_NRES,EPD_SDA,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=867, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+    [astar PREVGH] 不可达 (pops=820, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 6/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] PREVGL: R28.1
+    [astar PREVGH] 不可达 (pops=1156, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 7/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+    [astar PREVGH] 不可达 (pops=820, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 8/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] PREVGL: R28.1
+    [astar PREVGH] 不可达 (pops=1156, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 9/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+    [astar PREVGH] 不可达 (pops=820, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 10/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] PREVGL: R28.1
+    [astar PREVGH] 不可达 (pops=1156, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 11/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+    [astar PREVGH] 不可达 (pops=820, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 12/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] PREVGL: R28.1
+    [astar PREVGH] 不可达 (pops=1156, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 13/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+    [astar PREVGH] 不可达 (pops=820, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 14/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+  [逃逸失败] PREVGL: R28.1
+    [astar PREVGH] 不可达 (pops=1156, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 15/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+    [astar EPD_NRES] pops 超限 600001
+  [布线失败] EPD_NRES: U4.17 -> FPC1.8
+    [astar EPD_NRES] 不可达 (pops=786, start=(346, 494) goal=(257, 546) L1goal=0 L4goal=0)
+  [布线失败] EPD_NRES: FPC1.8 -> R22.1
+    [astar EPD_NCS] pops 超限 600001
+  [布线失败] EPD_NCS: U4.19 -> FPC1.6
+    [astar EPD_NDC] pops 超限 600001
+  [布线失败] EPD_NDC: U4.18 -> FPC1.7
+    [astar VCOM] 不可达 (pops=1124, start=(366, 494) goal=(621, 634) L1goal=0 L4goal=0)
+  [布线失败] VCOM: FPC1.13 -> R29.1
+    [astar PREVGH] 不可达 (pops=820, start=(370, 494) goal=(528, 621) L1goal=0 L4goal=0)
+  [布线失败] PREVGH: FPC1.14 -> D4.2
+    [astar GDR] 不可达 (pops=1139, start=(378, 494) goal=(493, 597) L1goal=0 L4goal=0)
+  [布线失败] GDR: FPC1.16 -> Q10.1
+迭代 16/16: 待布 8 EPD_NRES,EPD_SCK,EPD_NCS,VSL,VCOM,PREVGL,PREVGH,RESE_N
+信号网 86 个, 失败 8
+  [缝合孔失败] USB1.1 (GND) @(-44.8,-22.5)
+  [缝合孔失败] USB1.8 (GND) @(-42.2,-22.2)
+  [缝合孔失败] USB1.15 (GND) @(-42.2,-25.8)
+  [缝合孔失败] R17.2 (GND) @(-38.6,-21.9)
+  [缝合孔失败] R24.2 (GND) @(-28.5,-23.6)
+  [缝合孔失败] C30.2 (GND) @(-28.5,-26.1)
+  [缝合孔失败] SW1.5 (GND) @(-13.0,-40.5)
+  [缝合孔失败] Q2.2 (GND) @(-41.5,-3.5)
+  [缝合孔失败] U2.2 (GND) @(-42.0,0.2)
+  [缝合孔失败] C2.2 (GND) @(-35.0,5.0)
+  [缝合孔失败] C3.2 (GND) @(-35.5,7.2)
+  [缝合孔失败] R35.2 (GND) @(-38.0,25.4)
+  [缝合孔失败] U4.1 (GND) @(-12.7,-31.7)
+  [缝合孔失败] C24.2 (GND) @(16.0,-31.4)
+  [缝合孔失败] SW3.4 (GND) @(-4.9,-40.6)
+  [缝合孔失败] C6.2 (GND) @(-30.5,28.9)
+  [缝合孔失败] U6.2 (GND) @(-40.6,16.6)
+  [缝合孔失败] U3.5 (GND) @(28.7,11.2)
+  [缝合孔失败] U3.10 (GND) @(30.8,10.7)
+  [缝合孔失败] C12.2 (GND) @(26.4,16.9)
+  [缝合孔失败] C13.2 (GND) @(28.2,16.9)
+  [缝合孔失败] C14.2 (GND) @(30.0,17.3)
+  [缝合孔失败] C16.2 (GND) @(33.6,16.9)
+  [缝合孔失败] FPC1.2 (GND) @(-5.2,37.7)
+  [缝合孔失败] FPC1.4 (GND) @(-4.2,37.7)
+  [缝合孔失败] FPC1.10 (GND) @(-1.2,37.7)
+  [缝合孔失败] FPC1.18 (GND) @(2.8,37.7)
+缝合孔 GND: 54 ok / 27 失败
+写出: BabyLog.epru (11268 行), BabyLog.epro (237332 字节)
+校验: 11268 行, ID重复 0
+PCB 元件数 115, 丝印重叠 0 处
+校验结果: PASS
