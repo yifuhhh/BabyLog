@@ -1,0 +1,116 @@
+  SCH_PAGE 1: 52 元件, 71 网络标志
+  SCH_PAGE 2: 31 元件, 45 网络标志
+  SCH_PAGE 3: 32 元件, 40 网络标志
+== PCB 布线 ==
+3V3 预缝合: 27 ok / 0 失败
+逃逸失败转储 187 条
+   EPD_SDA pads=[('FPC1', '3')] placed段=180
+   EPD_SDA pads=[('FPC1', '3')] placed段=176
+   EPD_SCK pads=[('FPC1', '5')] placed段=176
+   EPD_SCK pads=[('FPC1', '5')] placed段=162
+   EPD_NCS pads=[('FPC1', '6')] placed段=162
+   EPD_NCS pads=[('FPC1', '6')] placed段=161
+   EPD_NDC pads=[('FPC1', '7')] placed段=161
+   3V3_EPD pads=[('FPC1', '1')] placed段=353
+   VCOM pads=[('FPC1', '13')] placed段=635
+   PREVGL pads=[('FPC1', '15')] placed段=674
+   GDR pads=[('FPC1', '16')] placed段=854
+   USB_CC1 pads=[('R17', '1')] placed段=934
+   EPD_PWR_EN pads=[('U4', '6')] placed段=987
+   EPD_SDA pads=[('FPC1', '3')] placed段=1000
+   EPD_SDA pads=[('FPC1', '3')] placed段=986
+   EPD_SCK pads=[('FPC1', '5')] placed段=986
+   EPD_SCK pads=[('FPC1', '5')] placed段=961
+   EPD_NCS pads=[('FPC1', '6')] placed段=961
+   EPD_NDC pads=[('FPC1', '7')] placed段=961
+   PWR_ON pads=[('U4', '10')] placed段=1030
+   3V3_EPD pads=[('FPC1', '1')] placed段=1009
+   I2S_DSDIN pads=[('U4', '26')] placed段=1069
+   VSH pads=[('FPC1', '11')] placed段=963
+   VCOM pads=[('FPC1', '13')] placed段=930
+   PREVGL pads=[('FPC1', '15')] placed段=956
+   RESE_N pads=[('FPC1', '17')] placed段=1114
+   USB_DP_RAW pads=[('USB1', '11')] placed段=1114
+   AC_P pads=[('U3', '12')] placed段=1086
+   EPD_SDA pads=[('FPC1', '3')] placed段=1075
+   EPD_SCK pads=[('FPC1', '5')] placed段=1075
+   EPD_SCK pads=[('FPC1', '5')] placed段=1057
+   EPD_NCS pads=[('FPC1', '6')] placed段=1057
+   EPD_NDC pads=[('FPC1', '7')] placed段=1057
+   3V3_EPD pads=[('FPC1', '1'), ('FPC1', '19')] placed段=1186
+   3V3_EPD pads=[('FPC1', '1')] placed段=1164
+   I2S_ASDOUT pads=[('U4', '9')] placed段=1126
+   VSL pads=[('FPC1', '12')] placed段=1056
+   VCOM pads=[('FPC1', '13')] placed段=1044
+   PREVGL pads=[('FPC1', '15')] placed段=1040
+   RESE_N pads=[('FPC1', '17')] placed段=1209
+
+== EPD_SDA FPC1.3 桩尖=(-4.75,20.00)
+  扫描参数: cx=-4.75 min_d=17.95 max_d=19.70 (y 18.00..19.75)
+    cell (-4.750, 19.750): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 19.625): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 19.500): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 19.375): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 19.250): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 19.125): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 19.000): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 18.875): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 18.750): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 18.625): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 18.500): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 18.375): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 18.250): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 18.125): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-4.750, 18.000): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+  区域 [-6.0,-3.5]x[16.5,22.5] 外网铜:
+
+== EPD_SCK FPC1.5 桩尖=(-3.75,20.00)
+  扫描参数: cx=-3.75 min_d=17.95 max_d=19.70 (y 18.00..19.75)
+    cell (-3.750, 19.750): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 19.625): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 19.500): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 19.375): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 19.250): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 19.125): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 19.000): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 18.875): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 18.750): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 18.625): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 18.500): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 18.375): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 18.250): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 18.125): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+    cell (-3.750, 18.000): seg_clear=False g1=0 g2=0
+      阻挡: EPD_NRES 距0.000 seg=(-2.25, 27.5)->(-11.5, 27.5) L1
+  区域 [-5.0,-2.5]x[16.5,22.5] 外网铜:
+
+STDERR: 
