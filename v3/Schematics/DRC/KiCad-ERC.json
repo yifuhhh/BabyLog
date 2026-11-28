@@ -1,0 +1,24 @@
+{
+    "$schema": "https://schemas.kicad.org/erc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-11-27T21:54:28-0800",
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "9.0.8",
+    "sheets": [
+        {
+            "path": "/",
+            "uuid_path": "/787e1070-1c33-460c-8b0c-71b51dedbcca",
+            "violations": []
+        },
+        {
+            "path": "/Function modules/",
+            "uuid_path": "/787e1070-1c33-460c-8b0c-71b51dedbcca/474838b7-5f26-4445-a5c1-96afbfeb4755",
+            "violations": []
+        }
+    ],
+    "source": "BabyLog-v3.kicad_sch"
+}

@@ -1,5 +1,7 @@
 # ZECTRIX NOTE4 开发套件（PCB V1.0）BOM 与阻容参数推导说明
 
+修订原理图将 R42 的首选 100 Ω 对应到 C25076，L1/L3 改选 C52024133，U2 对应 C22384465。USB1 的参考料号仍需核对触点与焊盘。原 CSV 和 Excel 保留 NOTE4 参考 BOM；修订版的采购料号与封装见[逐位号清单](../Schematics/DRC/device-audit.csv)。
+
 本目录基于本地原理图 `Circuit.pdf`（`ZecTrix_Note4_V1.0`，更新日期 `2026-03-13`）、[ZECTRIX NOTE4 开发套件开发指南](https://wiki.zectrix.com/zh/software/note4-development-guide)、实物丝印核验及各芯片官方 Datasheet 整理生成。
 
 ## 文件清单
